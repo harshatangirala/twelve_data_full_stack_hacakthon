@@ -23,7 +23,7 @@ A real-time financial charting engine written from scratch in TypeScript: no cha
 
 **New here?** Read the [project guide (PDF)](docs/Tickframe_Project_Guide.pdf): the task, what was built, how each feature works.
 
-<sub>Served from the author's machine by `server/server.ts` through a Cloudflare quick tunnel (`RUN_PUBLIC.cmd`). A quick tunnel is a temporary address: if it is restarted the address changes. Run it locally with the quick start below.</sub>
+<sub>The main link runs `server/server.ts` on Render. The backup runs the same server on the author's machine through a Cloudflare quick tunnel (`RUN_PUBLIC.cmd`).</sub>
 
 ![Tickframe: live BTC/USD 5m; Bar X-ray with its five-minute evidence strip, low first then high](docs/img/tickframe.jpg)
 
