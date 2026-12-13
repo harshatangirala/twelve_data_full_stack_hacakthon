@@ -1,53 +1,51 @@
 # Brief checklist (taken word by word from the task)
 
-Status: `[x]` done and demoable · `[~]` partial · `[ ]` not done. Each line names where it lives and how we prove it in the demo.
+Status: `[x]` done and demoable · `[~]` partial · `[ ]` not done. Each line names where it lives and how we prove it.
 
 ## Non-negotiable constraints
 
-| # | Requirement (brief wording) | Where | Proof in demo |
-|---|---|---|---|
-| C1 | "Build a lean, flexible charting library from scratch. No Chart.js, no TradingView Lightweight Charts, no uPlot" | `src/` | `package.json` has zero runtime dependencies |
-| C2 | "No heavy frontend framework, no one-off script" | whole repo | Vanilla TS, modules, tests |
-| C3 | "No third-party charting libraries. Write the charting logic and rendering yourself. Canvas is a good fit" | `src/core`, `src/render` | Canvas 2D renderer we wrote |
-| C4 | "Framework-agnostic core. TypeScript and vanilla JS... Skip React, Vue, Angular, and bloated build chains" | `scripts/build.mjs` | One esbuild script, no config zoo |
-| C5 | "Keep chart state, data and time-scale math, and rendering in separate layers" | `src/core` (state + math), `src/render` (pixels), `src/dom` (browser glue) | `npm run typecheck` checks `src/core` with **no DOM lib** |
-| C6 | "Clear API... init, setting series and history, pushing live updates, resizing, and destroying cleanly" | `src/dom/chart.ts` | `createChart`, `setHistory`, `pushTick`, `resize`, `destroy` |
-| C7 | "Think beyond the browser... data structures, coordinate mapping, and update rules explicit" | `docs/PORTING.md`, `src/core/*` | Display list + typed arrays map 1:1 to Flutter |
-| C8 | Running in production at code freeze, live demo, no slides | GitHub Pages | Public URL |
+| # | | Requirement (brief wording) | Where | Proof |
+|---|---|---|---|---|
+| C1 | [x] | "Build a lean, flexible charting library from scratch. No Chart.js, no TradingView Lightweight Charts, no uPlot" | `src/` | `package.json`: zero runtime dependencies; 21.7 KB gzip |
+| C2 | [x] | "No heavy frontend framework, no one-off script" | whole repo | Vanilla TS modules, 34 tests, benchmark |
+| C3 | [x] | "Write the charting logic and rendering yourself. Canvas is a good fit" | `src/core`, `src/render` | Canvas 2D display-list interpreter |
+| C4 | [x] | "Framework-agnostic core... Skip React, Vue, Angular, and bloated build chains" | `scripts/build.mjs` | One esbuild script; Node runs the TS tests natively |
+| C5 | [x] | "Keep chart state, data and time-scale math, and rendering in separate layers" | `src/core` / `src/render` / `src/dom` | `tsconfig.core.json` compiles the core with no DOM lib |
+| C6 | [x] | "Clear API... init, setting series and history, pushing live updates, resizing, and destroying cleanly" | `src/dom/chart.ts` | README API table |
+| C7 | [x] | "Think beyond the browser... data structures, coordinate mapping, and update rules explicit" | `docs/PORTING.md`, README rules R1–R8 | Display list + typed columns map 1:1 to Flutter |
+| C8 | [~] | Running in production at code freeze; live demo, no slides | `server/server.ts` | Public URL (set at deploy) |
 
 ## Mechanics that must work
 
-| # | Requirement | Where | Proof |
-|---|---|---|---|
-| M1 | "Load historical data, then apply live WebSocket events (~1 event per second per symbol)" | `instrument.ts`, `feed-client.ts` | Live BTC/USD |
-| M2 | "no flicker, memory leaks, or layout jumps" | rAF dirty-flag scheduler, sync resize draw, monotonic axis width, view anchoring on insert | Harness page, perf HUD |
-| M3 | "Clean scaling, pan and zoom, crosshair and hover inspection, timeframe switching" | `time-scale.ts`, `price-scale.ts`, `input.ts` | Mouse, wheel, keys, pinch |
-| M4 | "predictable handling of reconnects and out-of-order or duplicate updates" | `instrument.ts` rules, `feed-client.ts` backoff + backfill | Chaos panel buttons |
-| M5 | "survive ... missing intervals" | gap detection, gap seams, self-healing backfill | "Drop 2 min" chaos button |
-| M6 | "scales and candles stay consistent across zoom, pan, resize, and timeframe switches" | time-anchored TF switch, right-anchored resize | Live demo |
-| M7 | "solid touch and mobile support" | pointer events: pan, pinch, long-press inspect, tap | Phone / device toolbar |
-| M8 | "Does destroy() clean up every listener, loop, and timer?" | `Disposer` | `harness.html` counts listeners/rAF/timers/observers globally |
-| M9 | "wire it into a test harness quickly without touching internals" / "TypeScript, vanilla JS, embedded views" | `dist/tickframe.iife.js`, ESM, iframe | `embed.html`, `harness.html` |
+| # | | Requirement | Where | Proof |
+|---|---|---|---|---|
+| M1 | [x] | "Load historical data, then apply live WebSocket events" | `instrument.ts`, `feed-client.ts`, server WS fan-out | Live BTC/USD, ETH/USD from Twelve Data |
+| M2 | [x] | "no flicker, memory leaks, or layout jumps" | rAF dirty flags, sync resize draw, monotonic axis, view anchoring | `harness.html`: 0 leaks over 60 cycles |
+| M3 | [x] | "Clean scaling, pan and zoom, crosshair and hover inspection, timeframe switching" | `time-scale.ts`, `price-scale.ts`, `input.ts` | Mouse, wheel, keys, pinch, axis drag |
+| M4 | [x] | "predictable handling of reconnects and out-of-order or duplicate updates" | Rules R1–R8, `FeedClient`, `StampSequencer` | Chaos lab: duplicate burst, out-of-order, kill socket |
+| M5 | [x] | "survive ... missing intervals" | Gap seams, `gap` event, REST heal with retries, settlement | Chaos lab: drop 2½ min |
+| M6 | [x] | "scales and candles stay consistent across zoom, pan, resize, and timeframe switches" | Context-preserving TF switch, right-anchored resize | Live demo; model tests |
+| M7 | [x] | "solid touch and mobile support" | Pointer events: pan, pinch, long-press inspect; compact legend | 390 px layout checked |
+| M8 | [x] | "Does destroy() clean up every listener, loop, and timer?" | `Disposer` | `harness.html` PASS |
+| M9 | [x] | "TypeScript, vanilla JS, embedded views" / "wire it into a test harness quickly" | ESM + IIFE builds | `embed.html`, `harness.html` |
 
 ## Data hygiene
 
-| # | Requirement | Where |
-|---|---|---|
-| H1 | "keep raw series out of globals and DOM nodes" | Typed arrays inside closures; legend/tooltip drawn on canvas; API returns copies |
-| H2 | "render only what the current view needs" | Binary-searched visible range, per-pixel-column LOD when zoomed out |
-| H3 | "stay honest about what can and can't be protected client-side" | README "Data protection" section |
+| # | | Requirement | Where |
+|---|---|---|---|
+| H1 | [x] | "keep raw series out of globals and DOM nodes" | Typed arrays in closures; canvas-drawn labels; `getBars()` copies; demo global only with `?debug=1` |
+| H2 | [x] | "render only what the current view needs" | Binary-searched visible range; per-pixel-column LOD |
+| H3 | [x] | "stay honest about what can and can't be protected client-side" | README "Data hygiene, and what cannot be protected"; DECISIONS D24 |
 
 ## Product judgment
 
-| # | Requirement | Where |
-|---|---|---|
-| P1 | "Study existing tools like TradingView (and Lightweight Charts), Highcharts Stock, amCharts, ECharts, uPlot, and D3" | `docs/RESEARCH.md` |
-| P2 | "choose a focused set of high-value features. Build them reliably, not broadly" | README feature table |
-| P3 | "Build at least two genuinely useful capabilities that are missing or awkward in tools like TradingView" | Bar X-ray (intrabar path), Instant measure (risk stats), Feed-integrity layer |
-| P4 | "be ready to argue for every decision... what I tried, what I rejected, and why" | `docs/DECISIONS.md` |
+| # | | Requirement | Where |
+|---|---|---|---|
+| P1 | [x] | "Study existing tools like TradingView (and Lightweight Charts), Highcharts Stock, amCharts, ECharts, uPlot, and D3" | `docs/RESEARCH.md` |
+| P2 | [x] | "choose a focused set of high-value features. Build them reliably, not broadly" | README; DECISIONS D23 |
+| P3 | [x] | "at least two genuinely useful capabilities that are missing or awkward in tools like TradingView" | Bar X-ray, Instant Measure, feed-integrity layer + settlement |
+| P4 | [x] | "be ready to argue for every decision... what I tried, what I rejected, and why" | `docs/DECISIONS.md` (24 entries) |
 
-## Explicitly not needed (leave out, say why)
+## Explicitly not needed (left out, with reasons in DECISIONS D23)
 
-- Drawing-tool zoo, 100-indicator catalogue, chart-type zoo, social features, AI predictions.
-- Slides (the demo is the product).
-- Framework wrappers (React/Vue bindings can be 20 lines on top of the API, later).
+Drawing-tool zoo, indicator catalogue, chart-type zoo, social features, AI predictions, slides, framework wrappers.

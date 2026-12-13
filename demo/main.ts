@@ -267,5 +267,5 @@ function toast(msg: string): void {
   toastTimer = window.setTimeout(() => el.classList.remove('show'), 3200);
 }
 
-// Handy for the live demo: window.tf exposes the public API only (no internals).
-(window as unknown as Record<string, unknown>).tickframe = { chart, feed, chaos: chaos.controls };
+// Debug handle for automated checks only (?debug=1). Off by default: no chart, feed or data object is reachable from window.
+if (params.get('debug') === '1') (window as unknown as Record<string, unknown>).tickframe = { chart, feed, chaos: chaos.controls };

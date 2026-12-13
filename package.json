@@ -18,7 +18,9 @@
     "dev": "node scripts/build.mjs --serve",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.core.json",
     "test": "node --test \"test/**/*.test.ts\"",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run typecheck && npm test && npm run build",
+    "bench": "node bench/frame.bench.ts",
+    "start": "node server/server.ts"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
