@@ -86,3 +86,8 @@ test('price precision is inferred from the data', () => {
   assert.equal(inferPrecision(series([1.08123, 1.08127, 1.0813])), 5);
   assert.equal(inferPrecision(series([48_200.5, 48_201.25])), 2);
 });
+
+test('price precision ignores provider float noise', () => {
+  assert.equal(inferPrecision(series([339.48001, 340.35001, 338.20001, 338.45001])), 2);
+  assert.equal(inferPrecision(series([0.00012345, 0.00012351])), 8);
+});

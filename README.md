@@ -10,7 +10,7 @@ A real-time financial charting engine written from scratch in TypeScript: no cha
 |---|---|
 | Library size | **21.7 KB** gzip (full), **15.1 KB** gzip (portable core only) |
 | Runtime dependencies | **0** (the server uses `ws`) |
-| Tests | **35** (`npm test`), including a 300-shuffle order-independence property test |
+| Tests | **36** (`npm test`), including a 300-shuffle order-independence property test |
 | Lifecycle | 60 mount → feed → drag → zoom → resize → switch timeframe → `destroy()` cycles: **0** listeners, timers, animation frames, observers or canvases left |
 | Frame cost | 0.6 ms per tick + frame with 50k bars loaded; 1.9 ms zoomed fully out over 150k bars (`node bench/frame.bench.ts`) |
 
@@ -44,7 +44,7 @@ npm install
 cp .env.example .env        # put TWELVEDATA_API_KEY=... in it; the key never reaches the browser
 npm run build               # dist/ (library) and site/ (demo)
 node server/server.ts       # http://localhost:8787
-npm test                    # 35 tests, Node 22.6+ (native TypeScript)
+npm test                    # 36 tests, Node 22.6+ (native TypeScript)
 npm run typecheck           # also proves src/core compiles with NO DOM types
 ```
 

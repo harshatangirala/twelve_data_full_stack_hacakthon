@@ -80,15 +80,22 @@ export function decimalsForStep(step: number): number {
 
 /** Decimal places actually present in recent prices (2..8). */
 export function inferPrecision(s: BarSeries): number {
+  // Smallest decimal count (2..8) that represents the recent prices, ignoring float noise such as 338.45001
+  // (seen in provider data), which is within one part in 10^7 of 338.45.
   const n = s.length;
-  let best = 2;
-  for (let i = Math.max(0, n - 64); i < n; i++) {
-    for (const v of [s.o[i], s.c[i], s.h[i], s.l[i]]) {
-      const str = String(v);
-      if (str.includes('e')) return 8;
-      const dot = str.indexOf('.');
-      if (dot >= 0) best = Math.max(best, Math.min(8, str.length - dot - 1));
+  const vals: number[] = [];
+  for (let i = Math.max(0, n - 64); i < n; i++) vals.push(s.o[i], s.h[i], s.l[i], s.c[i]);
+  if (!vals.length) return 2;
+  for (let d = 2; d < 8; d++) {
+    const f = 10 ** d;
+    let ok = true;
+    for (const v of vals) {
+      if (Math.abs(v - Math.round(v * f) / f) > Math.max(Math.abs(v) * 1e-7, 1e-12)) {
+        ok = false;
+        break;
+      }
     }
+    if (ok) return d;
   }
-  return best;
+  return 8;
 }

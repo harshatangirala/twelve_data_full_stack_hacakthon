@@ -606,7 +606,10 @@ function buildStatus(out: Cmd[], m: ChartModel, v: View, now: number, measure: M
   let color: string;
   switch (f.state) {
     case 'live':
-      if (Number.isFinite(age) && age > 15) {
+      if (!st.ticks) {
+        label = 'LIVE · no ticks yet';
+        color = th.textMuted;
+      } else if (Number.isFinite(age) && age > 15) {
         label = `LIVE · quiet ${age.toFixed(0)}s`;
         color = th.warn;
       } else {
