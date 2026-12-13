@@ -1,0 +1,32 @@
+{
+  "name": "tickframe",
+  "version": "0.1.0",
+  "description": "Lean, framework-agnostic real-time financial charting engine. Canvas 2D, zero runtime dependencies, portable core.",
+  "type": "module",
+  "license": "MIT",
+  "main": "dist/tickframe.esm.js",
+  "module": "dist/tickframe.esm.js",
+  "exports": {
+    ".": "./dist/tickframe.esm.js",
+    "./core": "./dist/tickframe-core.esm.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs --serve",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.core.json",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.18.2",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.9.0"
+  },
+  "dependencies": {
+    "ws": "^8.23.2"
+  }
+}

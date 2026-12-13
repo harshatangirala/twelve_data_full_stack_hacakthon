@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Tickframe · real-time charting engine</title>
+    <meta name="description" content="A lean, framework-agnostic real-time charting engine built from scratch on Canvas 2D, streaming live Twelve Data." />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true"></span>
+        <span class="name">Tickframe</span>
+        <span class="tag">charting engine · built from scratch</span>
+      </div>
+      <div class="controls" role="toolbar" aria-label="Chart controls">
+        <label class="sym">
+          <span class="sr">Symbol</span>
+          <select id="symbol" aria-label="Symbol">
+            <option>BTC/USD</option>
+            <option>ETH/USD</option>
+            <option>SOL/USD</option>
+            <option>EUR/USD</option>
+            <option>AAPL</option>
+          </select>
+        </label>
+        <div class="seg" id="tfs" role="group" aria-label="Timeframe"></div>
+        <div class="seg" role="group" aria-label="Tools">
+          <button id="type" title="Candles / line">Candles</button>
+          <button id="ema20" class="on" title="EMA 20">EMA 20</button>
+          <button id="ema50" title="EMA 50">EMA 50</button>
+          <button id="measure" title="Measure mode (M) — or Shift+drag">Measure</button>
+        </div>
+      </div>
+      <button id="panelToggle" class="ghost" aria-controls="panel" aria-expanded="true">Panel</button>
+    </header>
+
+    <main class="layout">
+      <section id="chart" class="chart" aria-label="Price chart"></section>
+
+      <aside id="panel" class="panel">
+        <div class="card">
+          <h3>Live feed</h3>
+          <div class="kv"><span>Source</span><b id="fSource">Twelve Data via server proxy</b></div>
+          <div class="kv"><span>Stream</span><b id="fState">—</b></div>
+          <div class="kv"><span>Ticks / min</span><b id="fRate">0</b></div>
+          <div class="kv"><span>Last tick</span><b id="fLast">—</b></div>
+          <p class="note">The API key lives in the server's .env. The browser only sees our own /ws and /api endpoints.</p>
+        </div>
+
+        <div class="card">
+          <h3>Chaos lab <small>break the feed on purpose</small></h3>
+          <div class="btns">
+            <button data-chaos="dup">Duplicate burst</button>
+            <button data-chaos="ooo">Out-of-order</button>
+            <button data-chaos="gap">Drop 2½ min</button>
+            <button data-chaos="kill">Kill socket</button>
+          </div>
+          <label class="check"><input type="checkbox" id="autoHeal" checked /> Auto-heal gaps from REST backfill</label>
+          <div class="kv small"><span>Injected</span><b id="cStats">—</b></div>
+        </div>
+
+        <div class="card">
+          <h3>Data integrity <small>what the engine did with it</small></h3>
+          <div class="grid" id="integrity"></div>
+        </div>
+
+        <div class="card">
+          <h3>Performance</h3>
+          <div class="grid" id="perf"></div>
+        </div>
+
+        <div class="card help">
+          <h3>Controls</h3>
+          <ul>
+            <li><b>Drag</b> pan · <b>wheel / pinch</b> zoom · <b>drag axes</b> scale</li>
+            <li><b>Hover</b> a candle → Bar X-ray (path inside the bar)</li>
+            <li><b>Shift + drag</b> or <b>Measure</b> → instant range stats</li>
+            <li><b>Double-click</b> reset · <b>End</b> go live · <b>Home</b> fit all</li>
+            <li>Keys <b>1–7</b> switch timeframe</li>
+          </ul>
+          <p class="links"><a href="embed.html">Embed demo (script tag)</a> · <a href="harness.html">Lifecycle harness</a></p>
+        </div>
+      </aside>
+    </main>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

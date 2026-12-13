@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Embed · Tickframe</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0f17; color: #cbd5e1; font: 14px/1.5 ui-sans-serif, system-ui, sans-serif; }
+  .wrap { display: grid; grid-template-rows: auto 1fr; height: 100%; }
+  header { padding: 10px 14px; border-bottom: 1px solid #1f2937; display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; }
+  header b { color: #f1f5f9; }
+  header code { color: #93c5fd; }
+  header a { color: #60a5fa; margin-left: auto; }
+  #c { min-height: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><b>Plain script tag, no build step</b> <code>&lt;script src="lib/tickframe.iife.js"&gt;</code> → <code>window.Tickframe</code> <a href="./">← full demo</a></header>
+  <div id="c"></div>
+</div>
+<!-- The whole integration: one script, one div, ~20 lines. Same API the TypeScript demo uses. -->
+<script src="lib/tickframe.iife.js"></script>
+<script>
+  const params = new URLSearchParams(location.search);
+  const symbol = params.get('symbol') || 'ETH/USD';
+  const tf = params.get('tf') || '1m';
+  const chart = Tickframe.createChart(document.getElementById('c'), { symbol, timeframe: tf, sourceLabel: 'Twelve Data', touchAction: 'pan-y' });
+
+  chart.on('requestHistory', async (req) => {
+    const q = new URLSearchParams({ symbol: req.symbol, tf: req.timeframe, count: req.count });
+    if (req.before) q.set('before', req.before);
+    try {
+      const { bars } = await (await fetch('api/history?' + q)).json();
+      req.before ? chart.prependHistory(bars, { exhausted: bars.length === 0 }) : chart.setHistory(bars);
+    } catch (e) { chart.historyFailed(req.before); }
+  });
+
+  const feed = new Tickframe.FeedClient({
+    url: (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws',
+    symbols: [symbol],
+    onTick: (_sym, tick) => chart.pushTick(tick),
+    onStatus: (s) => chart.setFeedStatus({ state: s.state === 'open' ? 'live' : s.state === 'stopped' ? 'offline' : s.state, attempt: s.attempt, retryAt: s.retryAt }),
+    onReconnect: () => chart.noteReconnect(),
+  });
+  feed.start();
+
+  // Embedded views come and go: destroy() releases every listener, timer and frame.
+  window.addEventListener('pagehide', () => { feed.stop(); chart.destroy(); });
+</script>
+</body>
+</html>
