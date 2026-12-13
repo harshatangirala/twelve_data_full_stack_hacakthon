@@ -130,6 +130,16 @@ a { color: var(--accent); }
 .card.flash { animation: flash 1.1s ease-in-out 2; }
 @keyframes flash { 50% { border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.35); } }
 
+.mpanel { flex: none; height: 142px; overflow: hidden; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px 8px; line-height: 1.2; align-content: center; padding: 6px 10px; border-top: 1px solid var(--line); background: var(--panel); }
+.mpanel[hidden] { display: none; }
+.mpanel p { grid-column: 1 / -1; margin: 0; text-align: center; color: var(--muted); font-size: 12.5px; }
+.mpanel h4 { grid-column: 1 / -1; margin: 0; font-size: 17px; }
+.mpanel h4.up { color: var(--up); }
+.mpanel h4.down { color: var(--down); }
+.mpanel h4 small { color: var(--muted); font-size: 11.5px; font-weight: 500; margin-left: 6px; }
+.mpanel span { display: block; font-size: 10px; color: var(--muted); }
+.mpanel b { font-size: 12.5px; color: var(--strong); font-variant-numeric: tabular-nums; }
+
 @media (max-width: 1750px) { .tag { display: none; } }
 
 /* Phones and narrow windows: an app shell. Header, then the chart (or chart + one section), then five equal tabs. */

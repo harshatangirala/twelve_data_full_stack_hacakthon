@@ -694,6 +694,8 @@ function buildMeasure(out: Cmd[], hits: HitRegion[], m: ChartModel, v: View, mea
   end(ax, ay, st.fromIndex, st.open, -1);
   end(bx, by, st.toIndex, st.close, 1);
 
+  if (!m.opts.measureCard) return;
+
   const w = 260;
   const lines = Number.isFinite(st.realizedVolPct) ? 6 : 5;
   const h = 34 + lines * 16;

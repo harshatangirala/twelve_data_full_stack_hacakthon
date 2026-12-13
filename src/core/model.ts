@@ -59,6 +59,8 @@ export interface ChartOptions {
   gapMarkers?: boolean;
   /** Bar X-ray, the price path inside one bar. true: follows the crosshair. 'click': only for a bar the user clicks or taps. */
   xray?: boolean | 'click';
+  /** false: draw no result card on the chart; the host shows the figures from the 'measure' event. */
+  measureCard?: boolean;
   watermark?: boolean;
   /** Bars requested per history page. */
   historyChunk?: number;
@@ -82,6 +84,7 @@ export interface ResolvedOptions {
   volume: boolean;
   gapMarkers: boolean;
   xray: boolean | 'click';
+  measureCard: boolean;
   watermark: boolean;
   historyChunk: number;
   maxBars: number;
@@ -102,6 +105,7 @@ export function resolveOptions(o: ChartOptions, prev?: ResolvedOptions): Resolve
     volume: true,
     gapMarkers: true,
     xray: true,
+    measureCard: true,
     watermark: true,
     historyChunk: 500,
     maxBars: 50_000,
@@ -684,6 +688,7 @@ export class ChartModel {
     if (!this.measure) return;
     this.measure.b = this.indexAtX(x);
     if (price !== undefined && this.measure.pa !== undefined) this.measure.pb = this.snap(this.measure.b, price);
+    this.events.emit('measure', this.measureStats()); // live figures while the finger moves
     this.invalidate(DIRTY_OVERLAY);
   }
 

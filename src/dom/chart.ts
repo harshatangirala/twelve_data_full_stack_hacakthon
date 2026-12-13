@@ -262,7 +262,7 @@ export function createChart(container: HTMLElement, options: CreateChartOptions 
           const near = (i: number, p: number): number => Math.hypot(xOf(view!, i) - x, yOf(view!, p) - y);
           const first = near(st.fromIndex, st.open);
           const second = near(st.toIndex, st.close);
-          if (Math.min(first, second) <= 18) {
+          if (Math.min(first, second) <= 28) {
             const aIsFirst = m.a <= m.b;
             model.grabMeasure((first <= second) === aIsFirst ? 'a' : 'b');
             schedule();

@@ -377,6 +377,7 @@ function setTool(next: Tool): void {
   const touch = window.matchMedia('(pointer: coarse)').matches;
   $('toolChip').hidden = next === 'none';
   $('tryHint').hidden = tried || next !== 'none';
+  drawMeasure(null);
   $('toolText').textContent = next === 'measure' ? 'Measure: drag point to point (snaps to O H L C)' : next === 'xray' ? `Look inside: ${touch ? 'tap' : 'click'} a candle` : '';
 }
 function setMenu(open: boolean): void {
@@ -402,6 +403,34 @@ chart.on('mode', ({ measure }) => {
   else if (!measure && tool === 'measure') setTool('none');
 });
 
+// Phones held upright: the figures get their own space under the chart, so nothing covers the candles. The space is
+// reserved as soon as Measure is on, so the chart never resizes under a dragging finger.
+const phone = window.matchMedia('(max-width: 860px) and (min-height: 501px)');
+function drawMeasure(st: ReturnType<typeof chart.getRangeStats>): void {
+  const el = $('measurePanel');
+  el.hidden = !(phone.matches && tool === 'measure' && document.body.dataset.tab === 'chart');
+  if (el.hidden) return;
+  if (!st) {
+    el.innerHTML = '<p>Drag from one candle to another. Results appear here.</p>';
+    return;
+  }
+  const pct = (x: number) => `${x > 0 ? '+' : ''}${(x * 100).toFixed(2)}%`;
+  const num = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: 5 });
+  const cell = (k: string, v: string) => `<div><span>${k}</span><b>${v}</b></div>`;
+  el.innerHTML =
+    `<h4 class="${st.change >= 0 ? 'up' : 'down'}">${st.change >= 0 ? '▲' : '▼'} ${pct(st.changePct)} <small>${st.change >= 0 ? '+' : ''}${num(Number(st.change.toFixed(5)))} · ${st.bars} bars</small></h4>` +
+    cell('From', num(st.open)) + cell('To', num(st.close)) + cell('Efficiency', st.efficiency.toFixed(2)) +
+    cell('High', num(st.high)) + cell('Low', num(st.low)) + cell('Up / down', `${st.upBars} / ${st.downBars}`) +
+    cell('Drawdown ≥', pct(st.maxDrawdownPct)) + cell('Run-up ≥', pct(st.maxRunUpPct)) + cell('Volatility', Number.isFinite(st.realizedVolPct) ? `${(st.realizedVolPct * 100).toFixed(1)}%` : 'n/a');
+}
+chart.on('measure', (st) => drawMeasure(st));
+const syncMeasureCard = (): void => chart.setOptions({ measureCard: !phone.matches });
+phone.addEventListener('change', () => { syncMeasureCard(); drawMeasure(null); });
+syncMeasureCard();
+// A new timeframe or symbol drops the measurement, so the old figures go too.
+tfBox.addEventListener('click', () => drawMeasure(null));
+symSel.addEventListener('change', () => drawMeasure(null));
+
 // ------------------------------------------------------------------ sections: tabs on desktop, bottom bar on phones
 
 const TABS = ['chart', 'guide', 'live', 'lab', 'agent'] as const;
@@ -415,6 +444,7 @@ function setTab(tab: Tab): void {
   for (const b of document.querySelectorAll<HTMLButtonElement>('button[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === selected));
   for (const v of document.querySelectorAll<HTMLElement>('[data-view]')) v.hidden = v.dataset.view !== view;
   renderAgent();
+  drawMeasure(null);
   syncUrl();
 }
 for (const b of document.querySelectorAll<HTMLButtonElement>('button[data-tab]')) b.onclick = () => setTab(b.dataset.tab as Tab);
