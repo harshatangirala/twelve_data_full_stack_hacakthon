@@ -23,6 +23,8 @@ A real-time financial charting engine written from scratch in TypeScript: no cha
 
 **New here?** Read the [project guide (PDF)](docs/Tickframe_Project_Guide.pdf): the task, what was built, how each feature works.
 
+**Notes from the build:** [study and demo guide (PDF)](docs/Tickframe_Study_Guide.pdf) · [demo script](docs/DEMO.md) · [design decisions](docs/DECISIONS.md) · [requirements checklist](docs/CHECKLIST.md) · [research](docs/RESEARCH.md) · [porting](docs/PORTING.md) · [independent reviews](docs/reviews/)
+
 <sub>The main link runs `server/server.ts` on Render. The backup runs the same server on the author's machine through a Cloudflare quick tunnel (`RUN_PUBLIC.cmd`).</sub>
 
 ![Tickframe: live BTC/USD 5m; Bar X-ray with its five-minute evidence strip, low first then high](docs/img/tickframe.jpg)
