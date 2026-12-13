@@ -6,6 +6,8 @@ A real-time financial charting engine written from scratch in TypeScript: no cha
 
 <sub>Served by `server/server.ts` through a Cloudflare tunnel (`RUN_PUBLIC.cmd`). If the tunnel is restarted the address changes; run it locally with the quick start below.</sub>
 
+![Tickframe: live BTC/USD 5m with Instant Measure, Bar X-ray, and the integrity panel](docs/img/tickframe.jpg)
+
 | | |
 |---|---|
 | Library size | **21.7 KB** gzip (full), **15.1 KB** gzip (portable core only) |

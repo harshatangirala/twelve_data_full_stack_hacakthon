@@ -200,7 +200,7 @@ export function buildMain(m: ChartModel, v: View): Cmd[] {
   for (const p of v.ticks) {
     const y = yOf(v, p);
     if (y < 8 || y > plot.h - 8) continue;
-    if (Math.abs(y - lastY) < 14) continue;
+    if (y > lastY - 14 && y < lastY + 30) continue; // room for the last-price tag and the bar-close countdown under it
     out.push({ k: 'text', x: priceAxis.x + 9, y, text: formatPrice(p, v.precision), color: th.text, size: 11, mono: true, baseline: 'middle' });
   }
   out.push({ k: 'segs', data: [priceAxis.x, 0, priceAxis.x, plot.h, 0, plot.h, v.width, plot.h], color: th.axisLine, width: 1 });
