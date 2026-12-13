@@ -40,6 +40,18 @@
       <section id="chart" class="chart" aria-label="Price chart"></section>
 
       <aside id="panel" class="panel">
+        <div class="card help">
+          <h3>Try this</h3>
+          <ul>
+            <li><b>5m</b> or higher, <b>hover a candle</b> → Bar X-ray: the path inside it, high or low first</li>
+            <li><b>Measure</b> (or Shift+drag) across a move → drawdown, run-up, volatility, efficiency</li>
+            <li><b>Chaos lab</b> below → break the feed and watch Data integrity respond</li>
+            <li><b>Amber dot</b> over a bar → live candle corrected by settlement (hover it)</li>
+          </ul>
+          <p class="note">Drag pan · wheel/pinch zoom · drag axes to scale · double-click reset · End live · Home fit · keys 1–7 timeframe</p>
+          <p class="links"><a href="embed.html">Embed (one script tag)</a> · <a href="harness.html">Lifecycle harness</a> · <a href="https://github.com/harshatangirala/twelve_data_full_stack_hacakthon" target="_blank" rel="noopener">Source</a></p>
+        </div>
+
         <div class="card">
           <h3>Live feed</h3>
           <div class="kv"><span>Source</span><b id="fSource">Twelve Data via server proxy</b></div>
@@ -71,17 +83,6 @@
           <div class="grid" id="perf"></div>
         </div>
 
-        <div class="card help">
-          <h3>Controls</h3>
-          <ul>
-            <li><b>Drag</b> pan · <b>wheel / pinch</b> zoom · <b>drag axes</b> scale</li>
-            <li><b>Hover</b> a candle → Bar X-ray (path inside the bar)</li>
-            <li><b>Shift + drag</b> or <b>Measure</b> → instant range stats</li>
-            <li><b>Double-click</b> reset · <b>End</b> go live · <b>Home</b> fit all</li>
-            <li>Keys <b>1–7</b> switch timeframe</li>
-          </ul>
-          <p class="links"><a href="embed.html">Embed demo (script tag)</a> · <a href="harness.html">Lifecycle harness</a></p>
-        </div>
       </aside>
     </main>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
