@@ -546,8 +546,8 @@ function buildXray(out: Cmd[], m: ChartModel, v: View, i: number, ax: number, ay
   const w = 264;
   let h = (path ? 152 : 64) + (diffs.length ? 20 : 0);
   // The evidence strip needs its own room; a very short plot keeps the plain card.
-  const cells = path && v.plot.h >= h + 36 ? m.intrabarEvidence(i) : null;
-  if (cells) h += 32;
+  const cells = path && v.plot.h >= h + 50 ? m.intrabarEvidence(i) : null;
+  if (cells) h += 46;
   const r = placeCard(v, ax, ay, w, h);
   card(out, m, r);
   const tz = m.opts.timeZone;
@@ -559,7 +559,7 @@ function buildXray(out: Cmd[], m: ChartModel, v: View, i: number, ax: number, ay
   }
   if (!path) {
     out.push({ k: 'text', x: r.x + 10, y: r.y + 34, text: 'No intrabar data for this bar.', color: th.textStrong, size: 11, baseline: 'middle' });
-    out.push({ k: 'text', x: r.x + 10, y: r.y + 50, text: m.tf === '1m' ? 'Prices are recorded live from chart open.' : 'One-minute bars or live prices are needed.', color: th.textMuted, size: 10, baseline: 'middle' });
+    out.push({ k: 'text', x: r.x + 10, y: r.y + 50, text: m.tf === '1m' ? 'Prices are recorded live from chart open.' : 'Minute bars may still be loading. Try again shortly.', color: th.textMuted, size: 10, baseline: 'middle' });
     return r;
   }
   const { times, prices, t0, t1 } = path;
@@ -611,20 +611,22 @@ function buildXray(out: Cmd[], m: ChartModel, v: View, i: number, ax: number, ay
   if (cells) {
     // One labelled cell per expected minute, lined up under the graph.
     const cw = gw / cells.length;
-    const top = gy + gh + 4;
+    // Say what the boxes are: without this, a row of times reads as unexplained numbers.
+    out.push({ k: 'text', x: gx, y: gy + gh + 11, text: `The ${cells.length} minutes in this candle  ·  H high, L low`, color: th.text, size: 10, baseline: 'middle' });
+    const top = gy + gh + 18;
     cells.forEach((c, k) => {
       const x = gx + k * cw;
       const mark = c.mark === 'H' ? th.up : c.mark === 'L' ? th.down : null;
       out.push({ k: 'rect', x: x + 1, y: top, w: cw - 2, h: 26, color: c.status === 'official' ? th.accentFill : 'rgba(0,0,0,0)', radius: 3, stroke: mark ?? (c.status === 'provisional' ? th.warn : th.panelBorder) });
       const wide = cw >= 40;
-      const head = wide ? `${c.mark ? `${c.mark} ` : ''}${formatHM(c.t, tz).slice(-3)}` : (c.mark ?? (c.status === 'official' ? '✓' : c.status === 'provisional' ? '?' : '–'));
+      const head = wide ? `${c.mark ? `${c.mark} ` : ''}${formatHM(c.t, tz)}` : (c.mark ?? (c.status === 'official' ? '✓' : c.status === 'provisional' ? '?' : '–'));
       const color = mark ?? (c.status === 'provisional' ? th.warn : th.textStrong);
       out.push({ k: 'text', x: x + cw / 2, y: top + (wide ? 8 : 13), text: head, color, size: 10, weight: 700, mono: true, align: 'center', baseline: 'middle' });
       if (wide) out.push({ k: 'text', x: x + cw / 2, y: top + 19, text: c.status === 'provisional' ? 'prov.' : c.status, color: c.status === 'provisional' ? th.warn : th.textMuted, size: 9, align: 'center', baseline: 'middle' });
     });
   }
 
-  const y1 = gy + gh + 16 + (cells ? 32 : 0);
+  const y1 = gy + gh + 16 + (cells ? 46 : 0);
   const where = (t: Time): string => (mins ? formatHM(t, tz) : `+${formatClock(t - t0)}`);
   if (path.order === 'unknown') {
     spans(out, measure, r.x + 10, y1, [

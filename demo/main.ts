@@ -368,6 +368,8 @@ function setTool(next: Tool): void {
   chart.clearSelection(); // whatever the last tool left on screen goes first: two cards never stack
   chart.setOptions({ xray: next === 'xray' ? 'click' : false });
   chart.setMeasureMode(next === 'measure');
+  // If the minute history never arrived (slow or failed request), ask again now that it is needed.
+  if (next === 'xray' && chart.getTimeframe() !== '1m' && chart.getBars(-Infinity, Infinity, { timeframe: '1m' }).length < 100) void loadMinutes(symbol);
   for (const id of ['measure', 'xray'] as const) {
     $(id).classList.toggle('on', next === id);
     $(id).setAttribute('aria-pressed', String(next === id));

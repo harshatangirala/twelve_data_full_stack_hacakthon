@@ -31,7 +31,7 @@ A real-time financial charting engine written from scratch in TypeScript: no cha
 |---|---|
 | Library size | **26.4 KB** gzip, minified (full browser library), **19.2 KB** gzip (portable core only) |
 | Runtime dependencies | **0** in the library (the demo server uses `ws`). Type declarations included (`dist/types`), checked from a consumer project under `bundler` and `node16` resolution |
-| Tests | **73** (`npm test`), including a 300-shuffle order-independence property test and regression tests for issues found by two independent reviews (`test/review*.test.ts`) |
+| Tests | **74** (`npm test`), including a 300-shuffle order-independence property test and regression tests for issues found by two independent reviews (`test/review*.test.ts`) |
 | Lifecycle | `harness.html?n=60`: 60 mount → feed → drag → zoom → resize → switch timeframe → `destroy()` cycles, every other one destroyed in the middle of a touch long-press. **0** tracked listeners, intervals, timeouts, animation frames or observers left, and the host element is empty right after `destroy()`. Heap is shown but not asserted (garbage collection is the browser's call). |
 | Frame cost | Headless CPU time to ingest one tick and build both layers' draw commands (canvas painting is not included): **0.6 ms** with 50k bars loaded (165 drawn), **1.9 ms** with 150k loaded and fully zoomed out (about 3,000 in view, aggregated per pixel column). `node bench/frame.bench.ts`, Node 24. |
 
@@ -69,7 +69,7 @@ npm install
 cp .env.example .env        # put TWELVEDATA_API_KEY=... in it; the key never reaches the browser
 npm run build               # dist/ (library) and site/ (demo)
 node server/server.ts       # http://localhost:8787
-npm test                    # 73 tests
+npm test                    # 74 tests
 npm run typecheck           # also proves src/core compiles with NO DOM types
 ```
 

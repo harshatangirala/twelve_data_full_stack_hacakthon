@@ -52,3 +52,14 @@ test('switching the X-ray off forgets the clicked bar', () => {
   m.setCrosshair(300, 200);
   assert.equal(hasXray(m), false);
 });
+
+test('the evidence boxes are explained and show full clock times', () => {
+  const m = new ChartModel({ timeframe: '5m', xray: 'click', timeZone: 'UTC' });
+  m.setSize(900, 500, 1);
+  m.setHistory(bars, '5m', false, T0 + 40 * 300_000);
+  m.setHistory(Array.from({ length: 200 }, (_, k) => ({ time: T0 + k * 60_000, open: 10, high: 12, low: 9, close: 11 })), '1m', false, T0 + 40 * 300_000);
+  m.select(300, 200);
+  const texts = overlay(m).cmds.flatMap((c) => (c.k === 'text' ? [c.text] : []));
+  assert.ok(texts.some((t) => t.startsWith('The 5 minutes in this candle')), texts.join(' | '));
+  assert.ok(texts.some((t) => /^([HL] )?\d\d:\d\d$/.test(t)), texts.join(' | '));
+});
