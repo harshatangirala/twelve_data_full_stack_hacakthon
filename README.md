@@ -1,8 +1,25 @@
 # Tickframe
 
-A real-time financial charting engine written from scratch in TypeScript: no charting library, no framework, zero runtime dependencies. It streams live Twelve Data prices, and it stays correct when the feed misbehaves.
+## Live links
 
-**Live demo:** https://casey-minister-technology-butler.trycloudflare.com · **Lifecycle harness:** [https://casey-minister-technology-butler.trycloudflare.com/harness.html?n=60](https://casey-minister-technology-butler.trycloudflare.com/harness.html?n=60) · **Script-tag embed:** [https://casey-minister-technology-butler.trycloudflare.com/embed.html](https://casey-minister-technology-butler.trycloudflare.com/embed.html)
+**1. Main link (Render, permanent address): [https://twelve-data-full-stack-hacakthon.onrender.com/?symbol=BTC%2FUSD&tf=1m](https://twelve-data-full-stack-hacakthon.onrender.com/?symbol=BTC%2FUSD&tf=1m)**
+
+[Lifecycle harness](https://twelve-data-full-stack-hacakthon.onrender.com/harness.html?n=60) · [Script-tag embed](https://twelve-data-full-stack-hacakthon.onrender.com/embed.html)
+
+**2. Backup link (Cloudflare tunnel): [https://swaziland-mines-matthew-residence.trycloudflare.com/?symbol=BTC%2FUSD&tf=1m](https://swaziland-mines-matthew-residence.trycloudflare.com/?symbol=BTC%2FUSD&tf=1m)**
+
+[Lifecycle harness](https://swaziland-mines-matthew-residence.trycloudflare.com/harness.html?n=60) · [Script-tag embed](https://swaziland-mines-matthew-residence.trycloudflare.com/embed.html)
+
+The backup runs from the author's laptop. It works only while that laptop is on and online, and its address changes if the tunnel restarts.
+
+> [!IMPORTANT]
+> **Judges, please note: the first visit to the main link can take up to about a minute to load. Render's free plan puts the app to sleep after about 15 minutes without visitors. This delay comes from the free hosting, not from the Tickframe chart engine. Please wait, or refresh once.**
+>
+> **Visitor limit: on the Render link, many people using it at the same time may share one request limit and see "too many requests". This comes from running behind the host's proxy. Wait a minute and retry, or use the backup link.**
+
+Both links need the hackathon Twelve Data key, which may be switched off after the event.
+
+A real-time financial charting engine written from scratch in TypeScript: no charting library, no framework, zero runtime dependencies. It streams live Twelve Data prices, and it stays correct when the feed misbehaves.
 
 **New here?** Read the [project guide (PDF)](docs/Tickframe_Project_Guide.pdf): the task, what was built, how each feature works.
 
