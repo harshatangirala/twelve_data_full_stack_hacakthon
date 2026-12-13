@@ -8,7 +8,7 @@ Each entry has the decision, the alternatives, and the reason. "Tried" means we 
 Rejected SVG: a node per bar means O(n) DOM, layout cost on every tick, and raw prices in DOM attributes (a data-hygiene problem in itself). Rejected WebGL: fill rate is not our bottleneck (0.6 ms per tick + frame with 50k bars), text rendering is hard, and Flutter's `Canvas` maps 1:1 to Canvas 2D but not to WebGL. Two layers mean a crosshair move redraws only the overlay; the candles stay put.
 
 **D2. The core emits a display list (plain draw commands), and a thin renderer interprets it.**
-The alternative was core code calling `ctx.fillRect` directly. That would tie the math to the browser. With a display list, the core runs in Node (36 tests and a benchmark with no DOM), and a Flutter port reimplements one ~230-line interpreter instead of the engine. `tsconfig.core.json` compiles `src/core` with `lib: ["ES2022"]` only, so a stray `document` or `setTimeout` fails the build.
+The alternative was core code calling `ctx.fillRect` directly. That would tie the math to the browser. With a display list, the core runs in Node (37 tests and a benchmark with no DOM), and a Flutter port reimplements one ~230-line interpreter instead of the engine. `tsconfig.core.json` compiles `src/core` with `lib: ["ES2022"]` only, so a stray `document` or `setTimeout` fails the build.
 
 **D3. Logical-index time axis (bar i at x = plotW − (rightIndex − i) · spacing).**
 Rejected a time-proportional axis: stocks would show empty nights and weekends, and zoom maths gets uneven. The index axis hides real feed holes, so we draw them back explicitly as gap seams (D7). Session breaks of 2 hours or more (or more than 4 days on 1D) are not flagged, because they are market closures, not feed faults.

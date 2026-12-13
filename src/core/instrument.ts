@@ -76,6 +76,8 @@ export class Instrument {
   readonly series = new Map<TimeframeId, BarSeries>();
   readonly tape: TickTape;
   readonly stats: IntegrityStats = freshStats();
+  /** What the live candle said before settlement replaced it, per timeframe and bar time (bounded). */
+  readonly corrections = new Map<TimeframeId, Map<number, [o: number, h: number, l: number, c: number]>>();
   private readonly seen = new Set<string>();
   private readonly ring: string[];
   private ringPos = 0;
@@ -150,7 +152,13 @@ export class Instrument {
       const wasLive = s.src[i] === SRC_LIVE || s.src[i] === SRC_FORMING;
       if (wasLive) {
         settled++;
-        if (s.o[i] !== b.open || s.h[i] !== b.high || s.l[i] !== b.low || s.c[i] !== b.close) corrected++;
+        if (s.o[i] !== b.open || s.h[i] !== b.high || s.l[i] !== b.low || s.c[i] !== b.close) {
+          corrected++;
+          let byTime = this.corrections.get(tf);
+          if (!byTime) this.corrections.set(tf, (byTime = new Map()));
+          byTime.set(b.time, [s.o[i], s.h[i], s.l[i], s.c[i]]);
+          if (byTime.size > 2000) byTime.delete(byTime.keys().next().value as number);
+        }
       }
       const src = s.src[i] === SRC_BACKFILL ? SRC_BACKFILL : SRC_HISTORY;
       s.upsert(b.time, b.open, b.high, b.low, b.close, b.volume ?? s.v[i], src, b.time, b.time + s.tf - 1);

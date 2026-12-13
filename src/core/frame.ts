@@ -184,6 +184,14 @@ export function buildMain(m: ChartModel, v: View): Cmd[] {
     for (let i = v.from; i <= v.to; i++) if (s.src[i] === SRC_BACKFILL) bf.push(xOf(v, i) - v.spacing * 0.4, plot.y + plot.h - 2, Math.max(1, v.spacing * 0.8), 2);
     if (bf.length) out.push({ k: 'rects', data: bf, color: th.accent });
 
+    // Settled bars whose live candle was wrong get a small dot above the high; hover explains the difference.
+    const fixes = m.inst.corrections.get(m.tf);
+    if (fixes && fixes.size) {
+      for (let i = v.from; i <= v.to; i++) {
+        if (fixes.has(s.t[i])) out.push({ k: 'circle', x: xOf(v, i), y: yOf(v, s.h[i]) - 7, r: Math.min(2.5, Math.max(1.5, v.spacing * 0.25)), color: th.warn });
+      }
+    }
+
     const n = s.length;
     const lastY = yOf(v, s.c[n - 1]);
     const lastUp = s.c[n - 1] >= s.o[n - 1];
@@ -484,13 +492,24 @@ function buildXray(out: Cmd[], m: ChartModel, v: View, i: number, ax: number, ay
   const s = m.series;
   if (v.plot.w < 360 || v.plot.h < 220) return;
   const path = m.intrabar(i);
+  const live = m.inst.corrections.get(m.tf)?.get(s.t[i]);
   const w = 248;
-  const h = path ? 150 : 64;
+  const h = (path ? 150 : 64) + (live ? 20 : 0);
   const r = placeCard(v, ax, ay, w, h);
   card(out, m, r);
   const tz = m.opts.timeZone;
   const title = `BAR X-RAY  ·  ${formatHM(s.t[i], tz)} → ${formatHM(s.t[i] + s.tf, tz)}`;
   out.push({ k: 'text', x: r.x + 10, y: r.y + 14, text: title, color: th.text, size: 10, weight: 700, baseline: 'middle' });
+  if (live) {
+    // Settlement: the live candle vs the provider's official aggregate for the same bar.
+    const names = ['O', 'H', 'L', 'C'];
+    const official = [s.o[i], s.h[i], s.l[i], s.c[i]];
+    const diffs: string[] = [];
+    for (let k = 0; k < 4 && diffs.length < 2; k++) {
+      if (live[k] !== official[k]) diffs.push(`${names[k]} ${formatPrice(live[k], v.precision)}→${formatPrice(official[k], v.precision)}`);
+    }
+    out.push({ k: 'text', x: r.x + 10, y: r.y + h - 12, text: `SETTLED  ${diffs.join('  ')}`, color: th.warn, size: 10, weight: 600, mono: true, baseline: 'middle' });
+  }
   if (!path) {
     out.push({ k: 'text', x: r.x + 10, y: r.y + 34, text: 'No intrabar data for this history bar.', color: th.textStrong, size: 11, baseline: 'middle' });
     out.push({ k: 'text', x: r.x + 10, y: r.y + 50, text: 'Ticks are recorded live from chart open.', color: th.textMuted, size: 10, baseline: 'middle' });

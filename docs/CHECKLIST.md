@@ -6,7 +6,7 @@ Status: `[x]` done and demoable · `[~]` partial · `[ ]` not done. Each line na
 
 | # | | Requirement (brief wording) | Where | Proof |
 |---|---|---|---|---|
-| C1 | [x] | "Build a lean, flexible charting library from scratch. No Chart.js, no TradingView Lightweight Charts, no uPlot" | `src/` | `package.json`: zero runtime dependencies; 21.7 KB gzip |
+| C1 | [x] | "Build a lean, flexible charting library from scratch. No Chart.js, no TradingView Lightweight Charts, no uPlot" | `src/` | `package.json`: zero runtime dependencies; 22.2 KB gzip |
 | C2 | [x] | "No heavy frontend framework, no one-off script" | whole repo | Vanilla TS modules, 34 tests, benchmark |
 | C3 | [x] | "Write the charting logic and rendering yourself. Canvas is a good fit" | `src/core`, `src/render` | Canvas 2D display-list interpreter |
 | C4 | [x] | "Framework-agnostic core... Skip React, Vue, Angular, and bloated build chains" | `scripts/build.mjs` | One esbuild script; Node runs the TS tests natively |

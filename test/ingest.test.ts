@@ -160,3 +160,13 @@ test('backfill after the last bar (outage) appends and counts as healed; fillMis
   assert.equal(r2.inserted.length, 0);
   assert.equal(inst2.get('1m').length, 3);
 });
+
+test('settlement remembers what the live candle said', () => {
+  const inst = new Instrument('X');
+  inst.setHistory('1m', bars(2));
+  inst.applyTick({ time: T0 + 2 * M + 1000, price: 102 }, 0);
+  inst.applyTick({ time: T0 + 3 * M + 1000, price: 103 }, 0);
+  const r = inst.mergeBackfill('1m', bars(3), T0 + 3 * M + 2000);
+  assert.equal(r.corrected, 1);
+  assert.deepEqual(inst.corrections.get('1m')?.get(T0 + 2 * M), [102, 102, 102, 102]);
+});

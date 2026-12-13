@@ -27,7 +27,7 @@ Chaos lab, in this order:
 4. **Drop 2½ min** (start it at 0:00 with **Auto-heal unticked**, so it has finished by now). When prices resume, a seam appears with "N missing"; hover it for the explanation. *"We never draw a flat bar for data we didn't receive."* Then tick **Auto-heal**: the gap is fetched from REST and the restored bars get a small provenance mark.
 
 ## 3:55 Settlement (20 s)
-Point at "Bars settled / Live bars corrected". "Live candles are provisional. Once a minute we replace closed bars with Twelve Data's official aggregate, and we count how often the live candle was wrong."
+Point at "Bars settled / Live bars corrected", then hover a bar with a small amber dot above it: the X-ray card ends with `SETTLED  C 48,201.30→48,203.10`. "Live candles are provisional, because the stream is sampled. Once a minute we replace closed bars with Twelve Data's official aggregate, and we show you exactly where the live candle was wrong."
 
 ## 4:15 Engineering proof (35 s)
 - Switch to the `harness.html` tab and press **Run again**: "60 mount, feed, drag, zoom, resize, switch-timeframe, destroy cycles. It wraps the browser's own addEventListener, timers, animation frames and ResizeObserver: zero survive."

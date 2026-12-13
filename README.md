@@ -10,9 +10,9 @@ A real-time financial charting engine written from scratch in TypeScript: no cha
 
 | | |
 |---|---|
-| Library size | **21.7 KB** gzip (full), **15.1 KB** gzip (portable core only) |
+| Library size | **22.2 KB** gzip (full), **15.4 KB** gzip (portable core only) |
 | Runtime dependencies | **0** (the server uses `ws`); type declarations included (`dist/types`), checked from a consumer project under `bundler` and `node16` resolution |
-| Tests | **36** (`npm test`), including a 300-shuffle order-independence property test |
+| Tests | **37** (`npm test`), including a 300-shuffle order-independence property test |
 | Lifecycle | 60 mount → feed → drag → zoom → resize → switch timeframe → `destroy()` cycles: **0** listeners, timers, animation frames, observers or canvases left |
 | Frame cost | 0.6 ms per tick + frame with 50k bars loaded; 1.9 ms zoomed fully out over 150k bars (`node bench/frame.bench.ts`) |
 
@@ -26,7 +26,7 @@ Tickframe treats feed integrity as a feature:
 
 1. **Explicit update rules** for duplicates, out-of-order ticks, late inserts, stale ticks and authoritative history (below). They are tested, not implied.
 2. **Never invent data.** A missing interval is drawn as a visible seam ("2 missing"), never as a flat bar, and is healed from REST when the provider publishes it.
-3. **Settlement.** Live candles are provisional. Once a minute, closed bars are replaced by Twelve Data's official aggregate, and the chart counts how often the live candle was wrong.
+3. **Settlement.** Live candles are provisional. Once a minute, closed bars are replaced by Twelve Data's official aggregate. The chart counts how often the live candle was wrong, marks those bars with a small amber dot, and on hover shows what the live candle said versus the official bar.
 
 ## Capabilities TradingView does not offer (or makes awkward)
 
@@ -46,7 +46,7 @@ npm install
 cp .env.example .env        # put TWELVEDATA_API_KEY=... in it; the key never reaches the browser
 npm run build               # dist/ (library) and site/ (demo)
 node server/server.ts       # http://localhost:8787
-npm test                    # 36 tests, Node 22.6+ (native TypeScript)
+npm test                    # 37 tests, Node 22.6+ (native TypeScript)
 npm run typecheck           # also proves src/core compiles with NO DOM types
 ```
 
