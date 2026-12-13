@@ -13,7 +13,7 @@ Status: `[x]` done and demoable · `[~]` partial · `[ ]` not done. Each line na
 | C5 | [x] | "Keep chart state, data and time-scale math, and rendering in separate layers" | `src/core` / `src/render` / `src/dom` | `tsconfig.core.json` compiles the core with no DOM lib |
 | C6 | [x] | "Clear API... init, setting series and history, pushing live updates, resizing, and destroying cleanly" | `src/dom/chart.ts` | README API table |
 | C7 | [x] | "Think beyond the browser... data structures, coordinate mapping, and update rules explicit" | `docs/PORTING.md`, README rules R1–R8 | Display list + typed columns map 1:1 to Flutter |
-| C8 | [~] | Running in production at code freeze; live demo, no slides | `server/server.ts` | Public URL (set at deploy) |
+| C8 | [x] | Running in production at code freeze; live demo, no slides | `server/server.ts` + Cloudflare tunnel (`RUN_PUBLIC.cmd`) | Public URL in README |
 
 ## Mechanics that must work
 

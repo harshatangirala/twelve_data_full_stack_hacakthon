@@ -2,7 +2,9 @@
 
 A real-time financial charting engine written from scratch in TypeScript: no charting library, no framework, zero runtime dependencies. It streams live Twelve Data prices, and it stays correct when the feed misbehaves.
 
-**Live demo:** _URL added at deploy time_ · **Lifecycle harness:** `/harness.html` · **Script-tag embed:** `/embed.html`
+**Live demo:** https://casey-minister-technology-butler.trycloudflare.com · **Lifecycle harness:** [https://casey-minister-technology-butler.trycloudflare.com/harness.html](https://casey-minister-technology-butler.trycloudflare.com/harness.html) · **Script-tag embed:** [https://casey-minister-technology-butler.trycloudflare.com/embed.html](https://casey-minister-technology-butler.trycloudflare.com/embed.html)
+
+<sub>Served by `server/server.ts` through a Cloudflare tunnel (`RUN_PUBLIC.cmd`). If the tunnel is restarted the address changes; run it locally with the quick start below.</sub>
 
 | | |
 |---|---|
