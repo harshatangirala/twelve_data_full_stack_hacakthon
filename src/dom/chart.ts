@@ -122,7 +122,7 @@ export function createChart(container: HTMLElement, options: CreateChartOptions 
   let ready = false;
   const render = (): void => {
     if (destroyed) return;
-    if (ready) model.maybeRequestHistory();
+    if (ready) model.maybeRequestHistory(Date.now());
     const mask = model.dirty;
     if (!mask || model.width <= 0 || model.height <= 0) return;
     model.dirty = 0;
@@ -202,11 +202,10 @@ export function createChart(container: HTMLElement, options: CreateChartOptions 
   d.add(() => mq?.removeEventListener('change', onDpr));
 
   // Status badge ages and the bar-close countdown: overlay-only redraw once a second.
+  // It also wakes the chart so a history request can be retried once its backoff has passed.
   const ticker = win.setInterval(() => {
-    if (model.feed.state !== 'idle' || model.series.length) {
-      model.invalidate(DIRTY_OVERLAY);
-      schedule();
-    }
+    if (model.feed.state !== 'idle' || model.series.length) model.invalidate(DIRTY_OVERLAY);
+    schedule();
   }, 1000);
   d.add(() => win.clearInterval(ticker));
 
@@ -347,7 +346,7 @@ export function createChart(container: HTMLElement, options: CreateChartOptions 
     },
     historyFailed(before) {
       if (!live()) return;
-      model.historyFailed(before);
+      model.historyFailed(before, Date.now());
       schedule();
     },
     addIndicator(type, period, color) {

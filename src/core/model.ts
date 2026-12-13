@@ -152,6 +152,8 @@ export class ChartModel {
   feed: FeedStatus = { state: 'idle' };
   loading = false;
   loadingOlder = false;
+  private historyFailures = 0;
+  private historyRetryAt = 0;
   dirty = DIRTY_ALL;
   readonly events = new Emitter<ChartEvents>();
   private readonly requested = new Set<string>();
@@ -211,6 +213,8 @@ export class ChartModel {
     this.opts.symbol = symbol;
     this.requested.clear();
     this.indCache.clear();
+    this.historyFailures = 0;
+    this.historyRetryAt = 0;
     this.loading = false;
     this.loadingOlder = false;
     this.pendingCenter = NaN;
@@ -222,6 +226,8 @@ export class ChartModel {
   setHistory(bars: readonly Bar[], tf: TimeframeId = this.tf, formingLast = true): void {
     this.inst.setHistory(tf, bars, formingLast);
     if (tf === this.tf) {
+      this.historyFailures = 0;
+      this.historyRetryAt = 0;
       this.loading = false;
       this.loadingOlder = false;
       this.requested.clear();
@@ -236,6 +242,8 @@ export class ChartModel {
     const s = this.inst.get(tf);
     if (exhausted || k === 0) s.exhausted = true;
     if (tf === this.tf) {
+      this.historyFailures = 0;
+      this.historyRetryAt = 0;
       this.loadingOlder = false;
       if (k > 0) this.shiftIndices(0, k);
     }
@@ -353,8 +361,9 @@ export class ChartModel {
     this.pendingCenter = NaN;
   }
 
-  /** Called by the host once per frame: asks for data when the view needs it. */
-  maybeRequestHistory(): void {
+  /** Called by the host once per frame: asks for data when the view needs it (not before a failure's backoff ends). */
+  maybeRequestHistory(now = 0): void {
+    if (now < this.historyRetryAt) return;
     const s = this.series;
     const symbol = this.inst.symbol;
     if (s.length === 0) {
@@ -377,7 +386,10 @@ export class ChartModel {
   }
 
   /** Host reports a failed history request so the spinner clears; the same page can be retried later. */
-  historyFailed(before: Time | null): void {
+  historyFailed(before: Time | null, now = 0): void {
+    // Back off 1s, 2s, 4s ... 30s so a failing or rate-limited source is not hammered every frame.
+    this.historyFailures++;
+    this.historyRetryAt = now + Math.min(30_000, 1000 * 2 ** (this.historyFailures - 1));
     if (before === null) this.loading = false;
     else {
       this.loadingOlder = false;

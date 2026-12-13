@@ -96,3 +96,21 @@ test('memory cap trims the oldest bars and keeps the view', () => {
   assert.ok(m.series.length <= 1000);
   assert.equal(m.series.lastTime, T0 + 1299 * M);
 });
+
+test('history failures back off instead of retrying every frame', () => {
+  const m = model();
+  const req: Array<ChartEvents['requestHistory']> = [];
+  m.events.on('requestHistory', (r) => req.push(r));
+  const t = 1_000_000;
+  m.maybeRequestHistory(t);
+  m.historyFailed(null, t);
+  m.maybeRequestHistory(t + 500);
+  assert.equal(req.length, 1, 'waits 1s after the first failure');
+  m.maybeRequestHistory(t + 1000);
+  assert.equal(req.length, 2);
+  m.historyFailed(null, t + 1000);
+  m.maybeRequestHistory(t + 2500);
+  assert.equal(req.length, 2, 'then 2s');
+  m.maybeRequestHistory(t + 3000);
+  assert.equal(req.length, 3);
+});
