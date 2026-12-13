@@ -8,7 +8,7 @@ Each entry has the decision, the alternatives, and the reason. "Tried" means we 
 Rejected SVG: a node per bar means O(n) DOM, layout cost on every tick, and raw prices in DOM attributes (a data-hygiene problem in itself). Rejected WebGL: fill rate is not our bottleneck (0.6 ms per tick + frame with 50k bars), text rendering is hard, and Flutter's `Canvas` maps 1:1 to Canvas 2D but not to WebGL. Two layers mean a crosshair move redraws only the overlay; the candles stay put.
 
 **D2. The core emits a display list (plain draw commands), and a thin renderer interprets it.**
-The alternative was core code calling `ctx.fillRect` directly. That would tie the math to the browser. With a display list, the core runs in Node (34 tests and a benchmark with no DOM), and a Flutter port reimplements one ~230-line interpreter instead of the engine. `tsconfig.core.json` compiles `src/core` with `lib: ["ES2022"]` only, so a stray `document` or `setTimeout` fails the build.
+The alternative was core code calling `ctx.fillRect` directly. That would tie the math to the browser. With a display list, the core runs in Node (35 tests and a benchmark with no DOM), and a Flutter port reimplements one ~230-line interpreter instead of the engine. `tsconfig.core.json` compiles `src/core` with `lib: ["ES2022"]` only, so a stray `document` or `setTimeout` fails the build.
 
 **D3. Logical-index time axis (bar i at x = plotW − (rightIndex − i) · spacing).**
 Rejected a time-proportional axis: stocks would show empty nights and weekends, and zoom maths gets uneven. The index axis hides real feed holes, so we draw them back explicitly as gap seams (D7). Session breaks of 2 hours or more (or more than 4 days on 1D) are not flagged, because they are market closures, not feed faults.
@@ -38,6 +38,8 @@ Consequences seen live: Bar X-ray drew a vertical line (all ticks at one instant
 **D11. Tried: caching any REST page that had `before`/`start` for 10 minutes. Rejected:** gap heals asked for a range the provider had not yet published, got an incomplete answer, and the cache kept serving it. Now only pages that end more than 2 hours ago are cached for 10 minutes; recent ranges live for 5 seconds. Heals retry at 4, 10, 20, 40 and 60 s. If the bar never appears, the gap stays visible: the chart says "still missing upstream", not a guess.
 
 **D12. Tried: emitting `gap` only for the active timeframe. Rejected:** the hidden 1-minute series that feeds Bar X-ray on higher timeframes picked up holes nobody healed (our own counter caught it). Every loaded timeframe now reports and heals its own gaps.
+
+**D12b. Found while testing the 2½-minute drop: the settlement pass quietly appended the dropped minutes from REST.** The data was right, but the bars were not counted as healed and the view did not advance while following live. Now every bar we never received live counts as healed (and gets the provenance mark), and the view follows. The "Auto-heal" switch governs hole filling everywhere: with it off, settlement still corrects bars we have but leaves holes visible; switching it on heals the open gaps at once.
 
 **D13. Chaos injection sits below the feed client, inside a socket wrapper.**
 Rejected injecting faults into the chart API directly: that would test our assumptions, not the transport. With the wrapper, the real client, sequencer and engine see disorder exactly as a flaky network delivers it. "Out-of-order" releases held frames after the minute closes, because with minute stamps that is the only disorder a client can observe (D9).

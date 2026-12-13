@@ -147,3 +147,16 @@ test('history reload repairs bad bars (NaN, high < low, unsorted, duplicates)', 
   assert.equal(s.length, 2);
   assert.deepEqual([s.o[1], s.h[1], s.l[1], s.c[1]], [2, 4, 1, 3], 'last duplicate wins');
 });
+
+test('backfill after the last bar (outage) appends and counts as healed; fillMissing=false leaves holes', () => {
+  const inst = new Instrument('X');
+  inst.setHistory('1m', bars(3));
+  const r = inst.mergeBackfill('1m', bars(6), T0 + 10 * M);
+  assert.equal(r.inserted.length, 3);
+  assert.equal(inst.get('1m').length, 6);
+  const inst2 = new Instrument('Y');
+  inst2.setHistory('1m', bars(3));
+  const r2 = inst2.mergeBackfill('1m', bars(6), T0 + 10 * M, false);
+  assert.equal(r2.inserted.length, 0);
+  assert.equal(inst2.get('1m').length, 3);
+});

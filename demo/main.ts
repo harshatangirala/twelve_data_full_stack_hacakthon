@@ -86,7 +86,9 @@ async function reconcile(reason: 'gap' | 'reconnect' | 'settle', since: number |
   try {
     const bars = since === null ? await fetchBars(sym, timeframe, 6) : await fetchBars(sym, timeframe, 500, Date.now() + step, since - step);
     if (sym !== symbol) return;
-    const r = chart.applyBackfill(bars, { timeframe });
+    // Settlement always corrects bars we have; it fills holes only when auto-heal is on (so a gap can be shown).
+    const fillMissing = reason !== 'settle' || ($('autoHeal') as HTMLInputElement).checked;
+    const r = chart.applyBackfill(bars, { timeframe, fillMissing });
     if (!active) {
       // background series (X-ray minutes): heal quietly
     } else if (reason === 'settle') {
@@ -115,7 +117,8 @@ chart.on('gap', ({ timeframe, from, to, missing }) => {
   const visible = timeframe === chart.getTimeframe();
   const what = `${missing} × ${timeframe} bar${missing === 1 ? '' : 's'}`;
   if (!($('autoHeal') as HTMLInputElement).checked) {
-    if (visible) toast(`Feed gap: ${what} missing (auto-heal off)`);
+    unhealed.push({ timeframe, from, to });
+    if (visible) toast(`Feed gap: ${what} missing (auto-heal off: left visible)`);
     return;
   }
   const key = `${timeframe}|${from}`;
@@ -126,6 +129,15 @@ chart.on('gap', ({ timeframe, from, to, missing }) => {
     pendingHeals.delete(key);
     void reconcile('gap', from, { from, to }, 0, timeframe);
   }, 1500);
+});
+
+// Gaps seen while auto-heal was off are healed as soon as it is switched back on.
+const unhealed: Array<{ timeframe: TimeframeId; from: number; to: number }> = [];
+$('autoHeal').addEventListener('change', () => {
+  if (!($('autoHeal') as HTMLInputElement).checked) return;
+  const list = unhealed.splice(0);
+  if (list.length) toast(`Auto-heal on: healing ${list.length} open gap${list.length === 1 ? '' : 's'} from REST…`);
+  for (const g of list) void reconcile('gap', g.from, { from: g.from, to: g.to }, 0, g.timeframe);
 });
 
 // Settlement pass, 20s after each minute closes (the provider needs a moment to publish the closed bar).

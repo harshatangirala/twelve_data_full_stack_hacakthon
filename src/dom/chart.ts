@@ -41,9 +41,10 @@ export interface ChartApi {
   prependHistory(bars: readonly Bar[], opts?: { timeframe?: TimeframeId; exhausted?: boolean }): number;
   /**
    * Authoritative bars for a range already on screen: after a gap, after a reconnect, or as a settlement pass.
-   * Missing closed bars are inserted (healed), existing closed bars are replaced (settled), the forming bar only widens.
+   * Missing closed bars are inserted (healed) unless `fillMissing: false`, existing closed bars are replaced (settled),
+   * the forming bar only widens.
    */
-  applyBackfill(bars: readonly Bar[], opts?: { timeframe?: TimeframeId }): BackfillResult;
+  applyBackfill(bars: readonly Bar[], opts?: { timeframe?: TimeframeId; fillMissing?: boolean }): BackfillResult;
   /** One live event. Out-of-order, duplicate and late ticks are handled by explicit rules. */
   pushTick(tick: Tick): TickStatus;
   /** Bar-level live update (for feeds that stream bars). */
@@ -301,7 +302,7 @@ export function createChart(container: HTMLElement, options: CreateChartOptions 
     },
     applyBackfill(bars, opts) {
       if (!live()) return { healed: 0, settled: 0, corrected: 0 };
-      const k = model.applyBackfill(bars, opts?.timeframe ?? model.tf, Date.now());
+      const k = model.applyBackfill(bars, opts?.timeframe ?? model.tf, Date.now(), opts?.fillMissing ?? true);
       schedule();
       return k;
     },

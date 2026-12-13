@@ -244,8 +244,8 @@ export class ChartModel {
   }
 
   /** Re-fetched bars after a reconnect or a detected gap. Returns bars replaced. */
-  applyBackfill(bars: readonly Bar[], tf: TimeframeId, now: Time): { healed: number; settled: number; corrected: number } {
-    const r = this.inst.mergeBackfill(tf, bars, now);
+  applyBackfill(bars: readonly Bar[], tf: TimeframeId, now: Time, fillMissing = true): { healed: number; settled: number; corrected: number } {
+    const r = this.inst.mergeBackfill(tf, bars, now, fillMissing);
     if (tf === this.tf) for (const idx of r.inserted) this.shiftIndices(idx, 1);
     this.invalidate();
     return { healed: r.inserted.length, settled: r.settled, corrected: r.corrected };

@@ -120,7 +120,7 @@ export class Instrument {
    * - missing closed bucket: inserted and marked SRC_BACKFILL ("healed", drawn with a provenance mark);
    * - existing closed bucket: replaced and marked SRC_HISTORY ("settled"); late ticks for it are ignored from then on.
    */
-  mergeBackfill(tf: TimeframeId, bars: readonly Bar[], now: Time): { inserted: number[]; settled: number; corrected: number } {
+  mergeBackfill(tf: TimeframeId, bars: readonly Bar[], now: Time, fillMissing = true): { inserted: number[]; settled: number; corrected: number } {
     const s = this.get(tf);
     const current = bucketStart(now, s.tf);
     const inserted: number[] = [];
@@ -134,15 +134,17 @@ export class Instrument {
           if (b.high > s.h[i]) s.h[i] = b.high;
           if (b.low < s.l[i]) s.l[i] = b.low;
           s.version++;
-        } else {
+        } else if (fillMissing) {
           const r = s.upsert(b.time, b.open, b.high, b.low, b.close, b.volume ?? 0, SRC_FORMING, b.time, b.time);
-          if (r.kind === 'insert') inserted.push(r.index);
+          if (r.kind !== 'update') inserted.push(r.index);
         }
         continue;
       }
       if (i < 0) {
+        // A bar we never received live (inside a gap, or after the last bar during an outage).
+        if (!fillMissing) continue;
         const r = s.upsert(b.time, b.open, b.high, b.low, b.close, b.volume ?? 0, SRC_BACKFILL, b.time, b.time + s.tf - 1);
-        if (r.kind === 'insert') inserted.push(r.index);
+        if (r.kind !== 'update') inserted.push(r.index);
         continue;
       }
       const wasLive = s.src[i] === SRC_LIVE || s.src[i] === SRC_FORMING;
