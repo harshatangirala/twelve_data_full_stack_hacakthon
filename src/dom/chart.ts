@@ -59,6 +59,8 @@ export interface ChartApi {
   historyFailed(before: Time | null, opts?: { timeframe?: TimeframeId }): void;
   addIndicator(type: IndicatorType, period: number, color?: string): string;
   removeIndicator(id: string): void;
+  /** Drop the crosshair, the clicked bar and any measurement. */
+  clearSelection(): void;
   setMeasureMode(on: boolean): void;
   /** Explicit size in CSS px. Without arguments, re-reads the container size. */
   resize(width?: number, height?: number): void;
@@ -224,6 +226,7 @@ export function createChart(container: HTMLElement, options: CreateChartOptions 
       tap: (id) => {
         if (id === 'go-live') model.scrollToRealtime();
         else if (id === 'measure-close') model.clearMeasure();
+        else if (id === 'xray-close') model.clearSelection();
         schedule();
       },
       pan: (dx, dy) => {
@@ -240,6 +243,14 @@ export function createChart(container: HTMLElement, options: CreateChartOptions 
       },
       clearCrosshair: () => {
         model.clearCrosshair();
+        schedule();
+      },
+      select: (x, y) => {
+        model.select(x, y);
+        schedule();
+      },
+      clearSelection: () => {
+        model.clearSelection();
         schedule();
       },
       measureStart: (x) => {
@@ -364,6 +375,11 @@ export function createChart(container: HTMLElement, options: CreateChartOptions 
     removeIndicator(id) {
       if (!live()) return;
       model.removeIndicator(id);
+      schedule();
+    },
+    clearSelection() {
+      if (!live()) return;
+      model.clearSelection();
       schedule();
     },
     setMeasureMode(on) {

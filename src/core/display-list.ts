@@ -35,7 +35,7 @@ export type Measure = (text: string, size: number, weight?: number, mono?: boole
 
 /** Clickable area produced by the core (e.g. the "Live" button), hit-tested by the input layer. */
 export interface HitRegion {
-  id: 'go-live' | 'measure-close';
+  id: 'go-live' | 'measure-close' | 'xray-close';
   x: number;
   y: number;
   w: number;

@@ -57,8 +57,8 @@ export interface ChartOptions {
   rightOffset?: number;
   volume?: boolean;
   gapMarkers?: boolean;
-  /** Bar X-ray: show the price path inside the hovered bar. */
-  xray?: boolean;
+  /** Bar X-ray, the price path inside one bar. true: follows the crosshair. 'click': only for a bar the user clicks or taps. */
+  xray?: boolean | 'click';
   watermark?: boolean;
   /** Bars requested per history page. */
   historyChunk?: number;
@@ -81,7 +81,7 @@ export interface ResolvedOptions {
   rightOffset: number;
   volume: boolean;
   gapMarkers: boolean;
-  xray: boolean;
+  xray: boolean | 'click';
   watermark: boolean;
   historyChunk: number;
   maxBars: number;
@@ -206,6 +206,8 @@ export class ChartModel {
   crosshair: Crosshair | null = null;
   measure: MeasureState | null = null;
   measureMode = false;
+  /** The clicked bar (by open time) while xray is 'click', and where it was clicked. */
+  pinned: { time: number; y: number } | null = null;
   indicators: IndicatorSpec[] = [];
   feed: FeedStatus = { state: 'idle' };
   loading = false;
@@ -250,6 +252,7 @@ export class ChartModel {
     const prevTf = this.tf;
     this.opts = resolveOptions(o, this.opts);
     this.theme = resolveTheme(this.opts.theme);
+    if (this.opts.xray !== 'click') this.pinned = null;
     if (o.symbol !== undefined && o.symbol !== prevSymbol) this.setSymbol(o.symbol);
     if (o.timeframe !== undefined && this.opts.timeframe !== prevTf) this.setTimeframe(this.opts.timeframe);
     if (o.barSpacing !== undefined) {
@@ -542,8 +545,7 @@ export class ChartModel {
   /** Back to the default view: live edge, default zoom, automatic price scale, no crosshair or selection. */
   resetView(): void {
     this.ts.spacing = this.opts.barSpacing;
-    this.clearCrosshair();
-    this.clearMeasure();
+    this.clearSelection();
     this.priceAuto = true;
     this.manualRange = null;
     this.axisW = MIN_AXIS_W;
@@ -619,8 +621,41 @@ export class ChartModel {
     this.invalidate(DIRTY_OVERLAY);
   }
 
+  /** A click or tap on a bar. Opens its X-ray; the same bar again closes it. One card at a time: a measurement is dropped. */
+  select(x: number, y: number): void {
+    const s = this.series;
+    if (this.opts.xray !== 'click' || !s.length) return;
+    const time = s.t[this.indexAtX(x)];
+    const same = this.pinned?.time === time;
+    this.clearMeasure();
+    this.pinned = same ? null : { time, y };
+    this.invalidate(DIRTY_OVERLAY);
+  }
+
+  /** Position of the clicked bar in the active series, or -1. */
+  pinnedIndex(): number {
+    if (!this.pinned) return -1;
+    const s = this.series;
+    const i = s.lowerBound(this.pinned.time);
+    return i < s.length && s.t[i] === this.pinned.time ? i : -1;
+  }
+
+  clearPinned(): void {
+    if (!this.pinned) return;
+    this.pinned = null;
+    this.invalidate(DIRTY_OVERLAY);
+  }
+
+  /** Drop everything the user has selected: crosshair, clicked bar and measurement. */
+  clearSelection(): void {
+    this.clearCrosshair();
+    this.clearPinned();
+    this.clearMeasure();
+  }
+
   beginMeasure(x: number): void {
     if (!this.series.length) return;
+    this.pinned = null;
     const i = this.indexAtX(x);
     this.measure = { a: i, b: i, dragging: true };
     this.invalidate(DIRTY_OVERLAY);
@@ -654,6 +689,7 @@ export class ChartModel {
 
   private resetInteraction(): void {
     this.crosshair = null;
+    this.pinned = null;
     this.measure = null;
   }
 
@@ -829,8 +865,10 @@ export class ChartModel {
     const vs = b >= a && n ? rangeStats(s, a, b) : null;
     const ms = this.measureStats();
     let hover: ChartDescription['hover'] = null;
-    if (this.crosshair && n) {
-      const i = Math.max(0, Math.min(n - 1, this.crosshair.index));
+    const clicked = this.pinnedIndex();
+    if ((clicked >= 0 || this.crosshair) && n) {
+      // A clicked bar outranks the crosshair: it is what the user chose to look at.
+      const i = clicked >= 0 ? clicked : Math.max(0, Math.min(n - 1, this.crosshair!.index));
       const p = this.intrabar(i);
       const fix = this.inst.corrections.get(this.tf)?.get(s.t[i]);
       hover = {

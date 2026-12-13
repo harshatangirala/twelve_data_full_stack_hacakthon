@@ -22,13 +22,13 @@ Guide tab → **Measure a move**, drag across a continuous move.
 "Change, plus what the bars prove you sat through: drawdown and run-up are lower bounds, because inside one bar we only know open, then high and low, then close. Volatility, and an efficiency ratio that tells a trend from chop. One drag." Say the number with its caveat: "drawdown of **at least** 1.83%".
 
 ## 1:40 Bar X-ray (30 s)
-Guide tab → **Look inside a candle** (opens 5m). Hover a completed candle with a long wick.
+Guide tab → **Look inside a candle** (opens 5m). Click or tap a completed candle with a long wick; the card stays put until ✕.
 Read exactly what the card says ("Low first ▼ · H in 13:18 · L in 13:16"). Point at the strip: "five minutes, all official: the low was in one minute and the high in a later one. When the minutes can't settle it, it says *order unknown* and why, and marks nothing."
 
 ## 2:10 Can I trust this candle? (60 s), Tab B
 - Point at the seam: "These minutes never reached us. We don't draw a flat bar; we show the hole."
 - Tick **Auto-heal**: "Now we ask Twelve Data for the official bars." The seam closes, restored bars get a thin blue mark, Activity says "Gap healed". If the provider hasn't published them, say "it retries, and if they never come the gap stays."
-- Amber dot, if visible: hover it for before → after.
+- Amber dot, if visible: open that candle with Look inside for before → after.
 
 ## 3:10 Break it on purpose (30 s), Tab A, Chaos lab
 **Duplicate burst** (candles unchanged), **Kill socket** (badge reconnects, Activity logs it). **Out-of-order** only if there is time: the late prices arrive when the minute closes.
@@ -37,7 +37,7 @@ Read exactly what the card says ("Low first ▼ · H in 13:18 · L in 13:16"). P
 **Agent view** tab: "This is what an assistant or a test reads: the same view as JSON with its caveats, never the raw series. It's `chart.describe()`, and the demo is driven by URL and stable ids, see llms.txt."
 
 ## 4:10 Phone and engineering proof (40 s)
-- Show the phone: tabs, pinch, long-press a candle. "Lock it and come back: it reconnects and backfills."
+- Show the phone: tabs, pinch, ☰ Tools, tap a candle with Look inside. "Lock it and come back: it reconnects and backfills."
 - Tab C, **Run again**: "60 mount-to-destroy cycles: zero tracked resources left." Tab D: "One script tag."
 - "The core compiles with no DOM types; 69 tests run it headless."
 

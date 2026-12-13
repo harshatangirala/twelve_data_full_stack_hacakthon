@@ -16,7 +16,8 @@ plain-language `notes` with the caveats. It never contains the raw series. It re
 ## Controls (all are buttons)
 - #refresh reload bars and reset zoom/pan/price scale (key R)
 - #tfs button[data-tf="5m"] timeframe (keys 1-7)
-- #type, #ema20, #ema50, #measure chart tools
+- #menuBtn opens the tools menu: #measure or #xray (one at a time, off by default), #type, #ema20, #ema50
+- #xray: then click a candle to open its X-ray; #toolOff closes the active tool
 - button[data-chaos="dup|ooo|gap|kill"] inject a feed fault (affects only your own tab)
 - #autoHeal checkbox: restore missing bars from REST
 - #log activity list, newest first

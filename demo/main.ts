@@ -11,7 +11,7 @@ if (!TIMEFRAMES.includes(tf)) tf = '1m';
 
 // Crypto trades around the clock: every absent minute is a gap. FX and stocks have closures that are not gaps.
 const isContinuous = (sym: string): boolean => /^(BTC|ETH|SOL|XRP|DOGE|ADA|LTC)\//.test(sym);
-const chart = createChart($('chart'), { symbol, timeframe: tf, sourceLabel: 'Twelve Data · live', historyChunk: 600, continuous: isContinuous(symbol) });
+const chart = createChart($('chart'), { symbol, timeframe: tf, sourceLabel: 'Twelve Data · live', historyChunk: 600, continuous: isContinuous(symbol), xray: false });
 const indicators: Record<string, string> = { ema20: chart.addIndicator('ema', 20) };
 
 // ------------------------------------------------------------------ history over REST (key stays server-side)
@@ -306,7 +306,7 @@ let typeIdx = 0;
 $('type').onclick = () => {
   typeIdx = (typeIdx + 1) % TYPES.length;
   chart.setOptions({ chartType: TYPES[typeIdx][0] });
-  $('type').textContent = TYPES[typeIdx][1];
+  $('type').querySelector('em')!.textContent = TYPES[typeIdx][1];
 };
 
 // Clock and time zone: bar times are easy to check against the provider (UTC) or your own clock.
@@ -357,14 +357,47 @@ for (const [id, period] of [['ema20', 20], ['ema50', 50]] as const) {
     $(id).setAttribute('aria-pressed', String(!!indicators[id]));
   };
 }
-let measureOn = false;
-$('measure').onclick = () => chart.setMeasureMode(!measureOn);
-// One source of truth: the button follows the chart's mode, whether it changed by click, M key or API.
+
+// ------------------------------------------------------------------ tools: one at a time, off until chosen
+
+type Tool = 'none' | 'measure' | 'xray';
+let tool: Tool = 'none';
+let tried = false; // the hint leaves for good once a try-it box has been used
+function setTool(next: Tool): void {
+  tool = next;
+  chart.clearSelection(); // whatever the last tool left on screen goes first: two cards never stack
+  chart.setOptions({ xray: next === 'xray' ? 'click' : false });
+  chart.setMeasureMode(next === 'measure');
+  for (const id of ['measure', 'xray'] as const) {
+    $(id).classList.toggle('on', next === id);
+    $(id).setAttribute('aria-pressed', String(next === id));
+  }
+  const touch = window.matchMedia('(pointer: coarse)').matches;
+  $('toolChip').hidden = next === 'none';
+  $('tryHint').hidden = tried || next !== 'none';
+  $('toolText').textContent = next === 'measure' ? 'Measure: drag across the candles' : next === 'xray' ? `Look inside: ${touch ? 'tap' : 'click'} a candle` : '';
+}
+function setMenu(open: boolean): void {
+  $('menu').hidden = !open;
+  $('menuBtn').setAttribute('aria-expanded', String(open));
+}
+$('menuBtn').onclick = () => setMenu($('menu').hidden === true);
+document.addEventListener('pointerdown', (e) => {
+  const t = e.target as Node;
+  if (!$('menu').hidden && !$('menu').contains(t) && !$('menuBtn').contains(t)) setMenu(false);
+}, true);
+for (const id of ['measure', 'xray'] as const) {
+  $(id).onclick = () => {
+    setTool(tool === id ? 'none' : id);
+    setMenu(false);
+    if (tool !== 'none') setTab('chart');
+  };
+}
+$('toolOff').onclick = () => setTool('none');
+// The M key and Shift+drag change the chart's mode directly; the menu and the chip follow it.
 chart.on('mode', ({ measure }) => {
-  measureOn = measure;
-  $('measure').classList.toggle('on', measure);
-  $('measure').setAttribute('aria-pressed', String(measure));
-  if (measure) toast('Measure: drag across bars (press Measure again to go back to panning)', false);
+  if (measure && tool !== 'measure') setTool('measure');
+  else if (!measure && tool === 'measure') setTool('none');
 });
 
 // ------------------------------------------------------------------ sections: tabs on desktop, bottom bar on phones
@@ -387,16 +420,26 @@ narrow.addEventListener('change', () => setTab(document.body.dataset.tab as Tab)
 for (const b of document.querySelectorAll<HTMLButtonElement>('[data-go]')) {
   b.onclick = () => {
     const go = b.dataset.go;
-    if (go === 'lab' || go === 'agent') return setTab(go);
-    setTab('chart');
-    if (go === 'measure') chart.setMeasureMode(true);
-    if (go === 'xray') {
-      chart.setMeasureMode(false);
-      setTf('5m');
-      toast(narrow.matches ? 'Long-press a candle to look inside it' : 'Hover a candle to look inside it', false);
+    tried = true;
+    $('tryHint').hidden = true;
+    if (go === 'lab' || go === 'agent') {
+      setTool('none');
+      return setTab(go);
     }
+    setTab('chart');
+    if (go === 'xray') setTf('5m');
+    setTool(go === 'xray' ? 'xray' : 'measure');
   };
 }
+$('tryHint').onclick = () => {
+  document.querySelector('.layout')!.classList.remove('nopanel');
+  setTab('guide');
+  const card = $('tryCard');
+  card.scrollIntoView({ block: 'nearest' });
+  card.classList.remove('flash');
+  void card.offsetWidth; // restart the highlight if it was already running
+  card.classList.add('flash');
+};
 const startTab = params.get('tab') as Tab | null;
 setTab(startTab && TABS.includes(startTab) ? startTab : 'chart');
 $('panelToggle').onclick = () => {
@@ -407,6 +450,7 @@ $('panelToggle').onclick = () => {
 window.addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement)?.tagName === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'r' || e.key === 'R') void refresh();
+  if (e.key === 'Escape') setMenu(false);
   const n = Number(e.key);
   if (n >= 1 && n <= TIMEFRAMES.length) setTf(TIMEFRAMES[n - 1]);
 });
@@ -464,7 +508,7 @@ window.setInterval(() => {
   $('perf').innerHTML =
     stat('Frame build + draw', `${p.avgFrameMs.toFixed(2)} ms`) + stat('Price → painted', `${p.tickToPaintMs.toFixed(1)} ms`) +
     stat('Bars drawn / loaded', `${p.visibleBars} / ${p.totalBars}`) + stat('Redraws / s', fps.toFixed(1)) +
-    stat('JS heap', mem ? `${(mem.usedJSHeapSize / 1048576).toFixed(1)} MB` : 'n/a') + stat('Library', '≈25 KB gzip');
+    stat('JS heap', mem ? `${(mem.usedJSHeapSize / 1048576).toFixed(1)} MB` : 'n/a') + stat('Library', '≈26 KB gzip');
   if (++beat % 4 === 0 && document.body.dataset.tab === 'agent') renderAgent();
   const c = chaos.controls.stats;
   $('cStats').textContent = `dup ${c.duplicated} · late ${c.delayed} · dropped ${c.dropped} · kills ${c.kills}`;

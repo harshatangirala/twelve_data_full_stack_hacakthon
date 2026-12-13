@@ -439,10 +439,22 @@ export function buildOverlay(m: ChartModel, v: View, now: number, measure: Measu
   // The X-ray card would cover the measure card: inside a measured range the measure card wins.
   const ms = m.measure ? m.measureStats() : null;
   const insideMeasure = !!ms && !!ch && ch.index >= ms.fromIndex - 1 && ch.index <= ms.toIndex + 1;
-  if (ch && n && m.opts.xray && !m.measure?.dragging && !insideMeasure) {
+  const clicked = m.opts.xray === 'click' ? m.pinnedIndex() : -1;
+  if (clicked >= 0) {
+    // The card stays on the clicked bar, wherever the pointer goes. Panned out of view: it waits.
+    const x = xOf(v, clicked);
+    if (x >= plot.x && x <= plot.x + plot.w) {
+      out.push({ k: 'segs', data: [x, plot.y, x, plot.y + plot.h], color: th.accent, width: 1.5 });
+      const r = buildXray(out, m, v, clicked, x, m.pinned!.y, measure);
+      if (r) {
+        out.push({ k: 'text', x: r.x + r.w - 14, y: r.y + 14, text: '✕', color: th.textStrong, size: 13, align: 'center', baseline: 'middle' });
+        hits.push({ id: 'xray-close', x: r.x + r.w - 30, y: r.y, w: 30, h: 30 });
+      }
+    }
+  } else if (ch && n && m.opts.xray !== false && !m.measure?.dragging && !insideMeasure) {
     const gap = v.gaps.find((g) => Math.abs(g.x - ch.x) <= 6);
     if (gap) buildGapTip(out, m, v, gap, ch.x, ch.y);
-    else buildXray(out, m, v, Math.max(0, Math.min(n - 1, ch.index)), ch.x, ch.y, measure);
+    else if (m.opts.xray === true) buildXray(out, m, v, Math.max(0, Math.min(n - 1, ch.index)), ch.x, ch.y, measure);
   }
 
   return { cmds: out, hits };
@@ -517,10 +529,10 @@ function placeCard(v: View, ax: number, ay: number, w: number, h: number): Rect 
  * evidence settles it (complete one-minute bars in different minutes, or a complete sample of received prices);
  * otherwise the card says "order unknown" and why.
  */
-function buildXray(out: Cmd[], m: ChartModel, v: View, i: number, ax: number, ay: number, measure: Measure): void {
+function buildXray(out: Cmd[], m: ChartModel, v: View, i: number, ax: number, ay: number, measure: Measure): Rect | null {
   const th = m.theme;
   const s = m.series;
-  if (v.plot.w < 270 || v.plot.h < 190) return;
+  if (v.plot.w < 270 || v.plot.h < 190) return null;
   const path = m.intrabar(i);
   const live = m.inst.corrections.get(m.tf)?.get(s.t[i]);
   const names = ['O', 'H', 'L', 'C'];
@@ -548,7 +560,7 @@ function buildXray(out: Cmd[], m: ChartModel, v: View, i: number, ax: number, ay
   if (!path) {
     out.push({ k: 'text', x: r.x + 10, y: r.y + 34, text: 'No intrabar data for this bar.', color: th.textStrong, size: 11, baseline: 'middle' });
     out.push({ k: 'text', x: r.x + 10, y: r.y + 50, text: m.tf === '1m' ? 'Prices are recorded live from chart open.' : 'One-minute bars or live prices are needed.', color: th.textMuted, size: 10, baseline: 'middle' });
-    return;
+    return r;
   }
   const { times, prices, t0, t1 } = path;
   let hi = s.h[i];
@@ -636,6 +648,7 @@ function buildXray(out: Cmd[], m: ChartModel, v: View, i: number, ax: number, ay
       : 'Partial evidence: the order is not claimed.'
     : 'Sampled about once a second: a trade between samples is not seen.';
   out.push({ k: 'text', x: r.x + 10, y: y1 + 33, text: note, color: th.textMuted, size: 10, baseline: 'middle' });
+  return r;
 }
 
 function buildGapTip(out: Cmd[], m: ChartModel, v: View, g: GapMark, ax: number, ay: number): void {

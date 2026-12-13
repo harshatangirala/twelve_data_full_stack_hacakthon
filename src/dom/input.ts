@@ -11,6 +11,8 @@ export interface InputTarget {
   zoom(x: number, factor: number): void;
   crosshair(x: number, y: number): void;
   clearCrosshair(): void;
+  clearSelection(): void;
+  select(x: number, y: number): void;
   measureStart(x: number): void;
   measureMove(x: number): void;
   measureEnd(): void;
@@ -205,6 +207,12 @@ export function attachInput(el: HTMLElement, t: InputTarget, d: Disposer, win: W
     if (pointers.size > 0) return;
     if (mode === 'measure') t.measureEnd();
     if (mode === 'pending' && e.type === 'pointerup') t.crosshair(start.x, start.y);
+    // A click, tap or long-press release on the plot picks a bar; a drag does not.
+    if (e.type === 'pointerup' && (mode === 'pan' || mode === 'pending' || mode === 'inspect')) {
+      const p = local(e);
+      const rg = t.regions();
+      if (rg && inRect(rg.plot, p.x, p.y) && (mode === 'inspect' || Math.hypot(p.x - start.x, p.y - start.y) < 6)) t.select(p.x, p.y);
+    }
     if (mode === 'pan' && e.type === 'pointerup' && Math.abs(velocity) > 0.25 && e.timeStamp - lastMoveAt < 60) {
       let prev = 0;
       const step = (ts: number): void => {
@@ -287,8 +295,7 @@ export function attachInput(el: HTMLElement, t: InputTarget, d: Disposer, win: W
         t.goLive();
         break;
       case 'Escape':
-        t.measureClear();
-        t.clearCrosshair();
+        t.clearSelection();
         break;
       case 'm':
       case 'M':

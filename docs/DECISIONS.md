@@ -107,3 +107,5 @@ Considered incremental EMA: correct only for appends. Late merges and heals rewr
 **D36. The agent view is a screen, not only an API.** An "Agent view" tab shows the `describe()` JSON live, so a person can check what an assistant would be told; `llms.txt` lists the URL parameters and stable control ids.
 
 **D37. Show the evidence, not only the verdict.** Under the X-ray graph each expected minute (up to 15) is a labelled cell: official, provisional or missing. H and L are highlighted only when the proof rule already establishes the order, so the strip can never claim more than the verdict. The same cells are in `describe().hover.evidence`.
+
+**D38. One tool at a time, opened on purpose.** On a phone, a measurement and the X-ray card could stack, and on desktop the card followed every mouse move. The demo now has the X-ray off until chosen from ☰ Tools or the guide; it opens for the candle that is clicked or tapped (`xray: 'click'`), and choosing a tool clears the other. Hover (`xray: true`) stays the library default.

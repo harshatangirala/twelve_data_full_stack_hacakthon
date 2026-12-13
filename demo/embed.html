@@ -31,7 +31,7 @@
   var feed = null;
 
   function mount() {
-    chart = Tickframe.createChart(document.getElementById('c'), { symbol: symbol, timeframe: tf, sourceLabel: 'Twelve Data', touchAction: 'pan-y', continuous: /^(BTC|ETH|SOL)\//.test(symbol) });
+    chart = Tickframe.createChart(document.getElementById('c'), { symbol: symbol, timeframe: tf, sourceLabel: 'Twelve Data', touchAction: 'pan-y', xray: 'click', continuous: /^(BTC|ETH|SOL)\//.test(symbol) });
     var c = chart;
     c.on('requestHistory', async function (req) {
       var q = new URLSearchParams({ symbol: req.symbol, tf: req.timeframe, count: req.count });
