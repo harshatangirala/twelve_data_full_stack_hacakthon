@@ -77,17 +77,19 @@ feed.start();
 // Live candles are provisional: they are built from whatever ticks reached us. Twelve Data's REST bars are the
 // official aggregate. Three moments pull them in: a detected gap, a reconnect, and a once-a-minute settlement pass.
 
-const pendingHeals = new Set<number>();
+const pendingHeals = new Set<string>();
 
-async function reconcile(reason: 'gap' | 'reconnect' | 'settle', since: number | null, expect?: { from: number; to: number }, attempt = 0): Promise<void> {
-  const timeframe = chart.getTimeframe();
+async function reconcile(reason: 'gap' | 'reconnect' | 'settle', since: number | null, expect?: { from: number; to: number }, attempt = 0, timeframe: TimeframeId = chart.getTimeframe()): Promise<void> {
   const sym = symbol;
+  const active = timeframe === chart.getTimeframe();
   const step = TIMEFRAME_MS[timeframe];
   try {
     const bars = since === null ? await fetchBars(sym, timeframe, 6) : await fetchBars(sym, timeframe, 500, Date.now() + step, since - step);
-    if (sym !== symbol || timeframe !== chart.getTimeframe()) return;
+    if (sym !== symbol) return;
     const r = chart.applyBackfill(bars, { timeframe });
-    if (reason === 'settle') {
+    if (!active) {
+      // background series (X-ray minutes): heal quietly
+    } else if (reason === 'settle') {
       if (r.healed) toast(`Settlement healed ${r.healed} missing bar${r.healed === 1 ? '' : 's'}`);
     } else if (r.healed) {
       toast(`${reason === 'gap' ? 'Gap' : 'Outage'} healed: ${r.healed} bar${r.healed === 1 ? '' : 's'} restored from REST`);
@@ -99,8 +101,8 @@ async function reconcile(reason: 'gap' | 'reconnect' | 'settle', since: number |
       for (let t = expect.from; t < expect.to; t += step) if (!have.has(t)) missing++;
       if (missing > 0 && attempt < 5) {
         const delay = [4000, 10_000, 20_000, 40_000, 60_000][attempt];
-        window.setTimeout(() => void reconcile(reason, since, expect, attempt + 1), delay);
-      } else if (missing > 0) {
+        window.setTimeout(() => void reconcile(reason, since, expect, attempt + 1, timeframe), delay);
+      } else if (missing > 0 && active) {
         toast(`${missing} bar${missing === 1 ? '' : 's'} still missing upstream: left as a visible gap, not invented`);
       }
     }
@@ -110,16 +112,19 @@ async function reconcile(reason: 'gap' | 'reconnect' | 'settle', since: number |
 }
 
 chart.on('gap', ({ timeframe, from, to, missing }) => {
+  const visible = timeframe === chart.getTimeframe();
+  const what = `${missing} × ${timeframe} bar${missing === 1 ? '' : 's'}`;
   if (!($('autoHeal') as HTMLInputElement).checked) {
-    toast(`Feed gap: ${missing} × ${timeframe} bar${missing === 1 ? '' : 's'} missing (auto-heal off)`);
+    if (visible) toast(`Feed gap: ${what} missing (auto-heal off)`);
     return;
   }
-  if (pendingHeals.has(from)) return;
-  pendingHeals.add(from);
-  toast(`Feed gap: ${missing} × ${timeframe} bar${missing === 1 ? '' : 's'} missing — healing from REST…`);
+  const key = `${timeframe}|${from}`;
+  if (pendingHeals.has(key)) return;
+  pendingHeals.add(key);
+  if (visible) toast(`Feed gap: ${what} missing — healing from REST…`);
   window.setTimeout(() => {
-    pendingHeals.delete(from);
-    void reconcile('gap', from, { from, to });
+    pendingHeals.delete(key);
+    void reconcile('gap', from, { from, to }, 0, timeframe);
   }, 1500);
 });
 
@@ -128,6 +133,8 @@ function scheduleSettle(): void {
   const delay = (80_000 - (Date.now() % 60_000)) % 60_000 || 60_000;
   window.setTimeout(() => {
     void reconcile('settle', null);
+    // The hidden 1-minute series behind Bar X-ray settles too.
+    if (chart.getTimeframe() !== '1m') void reconcile('settle', null, undefined, 0, '1m');
     scheduleSettle();
   }, delay);
 }

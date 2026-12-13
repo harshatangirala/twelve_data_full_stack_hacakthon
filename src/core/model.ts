@@ -253,26 +253,23 @@ export class ChartModel {
 
   applyTick(tick: Tick, now: number): TickStatus {
     if (!this.inst.series.has(this.tf)) this.inst.get(this.tf);
-    const active = this.series;
-    const prevLast = active.lastTime;
     const out = this.inst.applyTick(tick, now);
     if (out.status !== 'applied') {
       this.invalidate(DIRTY_OVERLAY);
       return out.status;
     }
     for (const ch of out.changes) {
+      if (ch.kind === 'append' && ch.missing > 0) {
+        // Every loaded timeframe reports its own holes (the hidden 1m series feeds Bar X-ray on higher timeframes).
+        const s = this.inst.get(ch.tf);
+        if (s.length > 1) {
+          const to = s.t[ch.index];
+          this.events.emit('gap', { symbol: this.inst.symbol, timeframe: ch.tf, from: to - ch.missing * s.tf, to, missing: ch.missing });
+        }
+      }
       if (ch.tf !== this.tf) continue;
       if (ch.kind === 'append') {
         if (this.ts.following) this.ts.rightIndex += 1;
-        if (ch.missing > 0 && Number.isFinite(prevLast)) {
-          this.events.emit('gap', {
-            symbol: this.inst.symbol,
-            timeframe: this.tf,
-            from: prevLast + active.tf,
-            to: active.t[ch.index],
-            missing: ch.missing,
-          });
-        }
       } else if (ch.kind === 'insert') {
         this.shiftIndices(ch.index, 1);
       }

@@ -50,7 +50,30 @@ interface OutBar {
 }
 
 const cache = new Map<string, { at: number; ttl: number; bars: OutBar[] }>();
+const inflight = new Map<string, Promise<OutBar[]>>();
 let restCalls = 0;
+
+// Credit protection: the key is ours, the URL is public. Per-client and global budgets per minute.
+const PER_IP_PER_MIN = 90;
+const UPSTREAM_PER_MIN = 300; // the plan allows 610 credits/min; keep half in reserve
+const ipHits = new Map<string, { windowStart: number; n: number }>();
+let upstreamWindow = { start: 0, n: 0 };
+function allowIp(ip: string): boolean {
+  const now = Date.now();
+  const e = ipHits.get(ip);
+  if (!e || now - e.windowStart >= 60_000) {
+    ipHits.set(ip, { windowStart: now, n: 1 });
+    if (ipHits.size > 10_000) ipHits.clear();
+    return true;
+  }
+  return ++e.n <= PER_IP_PER_MIN;
+}
+function allowUpstream(): boolean {
+  const now = Date.now();
+  if (now - upstreamWindow.start >= 60_000) upstreamWindow = { start: now, n: 0 };
+  return ++upstreamWindow.n <= UPSTREAM_PER_MIN;
+}
+const scrub = (msg: string): string => msg.split(API_KEY).join('***');
 
 function utcStamp(ms: number): string {
   const d = new Date(ms);
@@ -65,10 +88,21 @@ function parseTdTime(s: string): number {
   return Date.UTC(Y, M - 1, D, h || 0, mi || 0, se || 0);
 }
 
-async function history(symbol: string, tf: string, count: number, before: number | null, start: number | null): Promise<OutBar[]> {
+function history(symbol: string, tf: string, count: number, before: number | null, start: number | null): Promise<OutBar[]> {
   const key = `${symbol}|${tf}|${count}|${before ?? ''}|${start ?? ''}`;
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < hit.ttl) return hit.bars;
+  if (hit && Date.now() - hit.at < hit.ttl) return Promise.resolve(hit.bars);
+  // Identical concurrent requests (many viewers opening the same chart) share one upstream call.
+  let p = inflight.get(key);
+  if (!p) {
+    if (!allowUpstream()) return Promise.reject(new Error('server busy: upstream budget reached, retry shortly'));
+    p = fetchHistory(key, symbol, tf, count, before, start).finally(() => inflight.delete(key));
+    inflight.set(key, p);
+  }
+  return p;
+}
+
+async function fetchHistory(key: string, symbol: string, tf: string, count: number, before: number | null, start: number | null): Promise<OutBar[]> {
   const q = new URLSearchParams({ symbol, interval: INTERVALS[tf], outputsize: String(count), timezone: 'UTC', order: 'asc', apikey: API_KEY });
   if (before) q.set('end_date', utcStamp(before - 1000));
   if (start) q.set('start_date', utcStamp(start));
@@ -78,7 +112,7 @@ async function history(symbol: string, tf: string, count: number, before: number
   if (j.status === 'error') {
     // "No data is available on the specified dates" means we reached the beginning of history.
     if (/no data/i.test(j.message ?? '')) return [];
-    throw new Error(j.message ?? 'Twelve Data error');
+    throw new Error(scrub(j.message ?? 'Twelve Data error'));
   }
   const bars = (j.values ?? []).map((v) => ({
     time: parseTdTime(v.datetime),
@@ -107,9 +141,11 @@ class Upstream {
   messages = 0;
   lastMessageAt = 0;
 
-  add(symbol: string, c: WsClient): void {
+  /** Returns false when the shared upstream is at its symbol cap (the plan's WebSocket symbol allowance). */
+  add(symbol: string, c: WsClient): boolean {
     let set = this.subs.get(symbol);
     const isNew = !set;
+    if (isNew && this.subs.size >= 12) return false;
     if (!set) {
       set = new Set();
       this.subs.set(symbol, set);
@@ -117,6 +153,7 @@ class Upstream {
     set.add(c);
     if (this.state === 'idle') this.connect();
     else if (isNew && this.ws?.readyState === WebSocket.OPEN) this.send({ action: 'subscribe', params: { symbols: symbol } });
+    return true;
   }
 
   remove(symbol: string, c: WsClient): void {
@@ -214,8 +251,20 @@ const MIME: Record<string, string> = {
   '.png': 'image/png',
 };
 
+function clientIp(req: http.IncomingMessage): string {
+  // Behind a tunnel or proxy the socket address is the proxy; prefer its forwarded header.
+  const fwd = req.headers['cf-connecting-ip'] ?? req.headers['x-forwarded-for'];
+  return (Array.isArray(fwd) ? fwd[0] : fwd)?.split(',')[0].trim() || req.socket.remoteAddress || '?';
+}
+
+const SECURITY_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'x-frame-options': 'SAMEORIGIN',
+};
+
 function json(res: http.ServerResponse, code: number, body: unknown): void {
-  res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
+  res.writeHead(code, { ...SECURITY_HEADERS, 'content-type': 'application/json', 'cache-control': 'no-store' });
   res.end(JSON.stringify(body));
 }
 
@@ -224,14 +273,15 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/history') {
     const symbol = url.searchParams.get('symbol') ?? '';
     const tf = url.searchParams.get('tf') ?? '1m';
-    const count = Math.min(5000, Math.max(1, Number(url.searchParams.get('count') ?? 500)));
+    const count = Math.min(5000, Math.max(1, Math.floor(Number(url.searchParams.get('count')) || 500)));
     const before = Number(url.searchParams.get('before')) || null;
     const start = Number(url.searchParams.get('start')) || null;
     if (!SYMBOL_RE.test(symbol) || !INTERVALS[tf]) return json(res, 400, { error: 'bad symbol or tf' });
+    if (!allowIp(clientIp(req))) return json(res, 429, { error: 'too many requests' });
     try {
       return json(res, 200, { symbol, tf, bars: await history(symbol, tf, count, before, start) });
     } catch (err) {
-      return json(res, 502, { error: String((err as Error).message ?? err) });
+      return json(res, 502, { error: scrub(String((err as Error).message ?? err)) });
     }
   }
   if (url.pathname === '/api/health') {
@@ -249,7 +299,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(404, { 'content-type': 'text/plain' }).end('not found');
       return;
     }
-    res.writeHead(200, { 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
+    res.writeHead(200, { ...SECURITY_HEADERS, 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
     res.end(data);
   });
 });
@@ -282,11 +332,17 @@ wss.on('connection', (c: WsClient) => {
     const ok = symbols.filter((s) => SYMBOL_RE.test(s));
     const bad = symbols.filter((s) => !SYMBOL_RE.test(s));
     if (msg.action === 'subscribe') {
-      for (const s of ok.slice(0, 20)) {
+      const success: string[] = [];
+      for (const s of ok) {
+        // A client streams at most 5 symbols; the shared upstream at most 12.
+        if ((mine.size >= 5 && !mine.has(s)) || !upstream.add(s, c)) {
+          bad.push(s);
+          continue;
+        }
         mine.add(s);
-        upstream.add(s, c);
+        success.push(s);
       }
-      c.send(JSON.stringify({ event: 'subscribe-status', status: bad.length ? 'error' : 'ok', success: ok.map((symbol) => ({ symbol })), fails: bad.map((symbol) => ({ symbol })) }));
+      c.send(JSON.stringify({ event: 'subscribe-status', status: bad.length ? 'error' : 'ok', success: success.map((symbol) => ({ symbol })), fails: bad.map((symbol) => ({ symbol })) }));
     } else if (msg.action === 'unsubscribe') {
       for (const s of ok) {
         mine.delete(s);

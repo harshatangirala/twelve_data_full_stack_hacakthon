@@ -380,7 +380,10 @@ export function buildOverlay(m: ChartModel, v: View, now: number, measure: Measu
 
   buildLegend(out, m, v, measure);
 
-  if (ch && n && m.opts.xray && !m.measure?.dragging) {
+  // The X-ray card would cover the measure card: inside a measured range the measure card wins.
+  const ms = m.measure ? m.measureStats() : null;
+  const insideMeasure = !!ms && !!ch && ch.index >= ms.fromIndex - 1 && ch.index <= ms.toIndex + 1;
+  if (ch && n && m.opts.xray && !m.measure?.dragging && !insideMeasure) {
     const gap = v.gaps.find((g) => Math.abs(g.x - ch.x) <= 6);
     if (gap) buildGapTip(out, m, v, gap, ch.x, ch.y);
     else buildXray(out, m, v, Math.max(0, Math.min(n - 1, ch.index)), ch.x, ch.y, measure);
@@ -424,8 +427,9 @@ function buildLegend(out: Cmd[], m: ChartModel, v: View, measure: Measure): void
   const n = s.length;
   const x = v.plot.x + 12;
   let y = v.plot.y + 16;
+  const compact = v.plot.w < 560;
   const head: Span[] = [{ text: m.inst.symbol, color: th.textStrong, weight: 700 }, { text: `  ${m.tf}`, color: th.text, weight: 600 }];
-  if (m.opts.sourceLabel) head.push({ text: `  ·  ${m.opts.sourceLabel}`, color: th.textMuted });
+  if (m.opts.sourceLabel && !compact) head.push({ text: `  ·  ${m.opts.sourceLabel}`, color: th.textMuted });
   spans(out, measure, x, y, head, 13);
   if (!n) return;
   const i = m.crosshair ? Math.max(0, Math.min(n - 1, m.crosshair.index)) : n - 1;
@@ -435,13 +439,19 @@ function buildLegend(out: Cmd[], m: ChartModel, v: View, measure: Measure): void
   const col = c >= o ? th.up : th.down;
   const prec = v.precision;
   y += 19;
-  const parts: Span[] = [
-    { text: 'O ', color: th.textMuted }, { text: formatPrice(o, prec), color: col, mono: true },
-    { text: '  H ', color: th.textMuted }, { text: formatPrice(s.h[i], prec), color: col, mono: true },
-    { text: '  L ', color: th.textMuted }, { text: formatPrice(s.l[i], prec), color: col, mono: true },
-    { text: '  C ', color: th.textMuted }, { text: formatPrice(c, prec), color: col, mono: true },
-    { text: `  ${formatSigned(c - ref, prec)} (${formatPct(ref ? (c - ref) / ref : 0)})`, color: col, mono: true },
-  ];
+  const parts: Span[] = compact
+    ? [
+        { text: 'H ', color: th.textMuted }, { text: formatPrice(s.h[i], prec), color: col, mono: true },
+        { text: '  L ', color: th.textMuted }, { text: formatPrice(s.l[i], prec), color: col, mono: true },
+        { text: `  ${formatPct(ref ? (c - ref) / ref : 0)}`, color: col, mono: true },
+      ]
+    : [
+        { text: 'O ', color: th.textMuted }, { text: formatPrice(o, prec), color: col, mono: true },
+        { text: '  H ', color: th.textMuted }, { text: formatPrice(s.h[i], prec), color: col, mono: true },
+        { text: '  L ', color: th.textMuted }, { text: formatPrice(s.l[i], prec), color: col, mono: true },
+        { text: '  C ', color: th.textMuted }, { text: formatPrice(c, prec), color: col, mono: true },
+        { text: `  ${formatSigned(c - ref, prec)} (${formatPct(ref ? (c - ref) / ref : 0)})`, color: col, mono: true },
+      ];
   if (s.v[i] > 0) parts.push({ text: '  Vol ', color: th.textMuted }, { text: formatVolume(s.v[i]), color: th.text, mono: true });
   spans(out, measure, x, y, parts, 11);
   if (v.inds.length) {
@@ -623,9 +633,11 @@ function buildStatus(out: Cmd[], m: ChartModel, v: View, now: number, measure: M
       color = th.textMuted;
   }
   if (f.message) label += ` · ${f.message}`;
-  const x = v.plot.x + v.plot.w - 12;
-  const y = v.plot.y + 16;
+  // Narrow plots (phones, small embeds): the legend needs the top row, so the badge moves to the bottom-left.
+  const narrow = v.plot.w < 560;
   const tw = measure(label, 11, 700);
+  const x = narrow ? v.plot.x + 12 + tw + 26 : v.plot.x + v.plot.w - 12;
+  const y = narrow ? v.plot.y + v.plot.h - 18 : v.plot.y + 16;
   out.push({ k: 'rect', x: x - tw - 26, y: y - 11, w: tw + 26, h: 22, color: th.panelBg, radius: 11, stroke: th.panelBorder });
   out.push({ k: 'circle', x: x - tw - 13, y, r: 3.5, color });
   out.push({ k: 'text', x, y, text: label, color, size: 11, weight: 700, align: 'right', baseline: 'middle' });
@@ -636,5 +648,8 @@ function buildStatus(out: Cmd[], m: ChartModel, v: View, now: number, measure: M
   if (st.backfilledBars) parts.push(`healed ${st.backfilledBars}`);
   if (st.correctedBars) parts.push(`corrected ${st.correctedBars}`);
   if (st.reconnects) parts.push(`reconnects ${st.reconnects}`);
-  if (parts.length) out.push({ k: 'text', x, y: y + 22, text: parts.join('  ·  '), color: th.textMuted, size: 10, align: 'right', baseline: 'middle' });
+  if (parts.length) {
+    if (narrow) out.push({ k: 'text', x: v.plot.x + 12, y: y - 22, text: parts.join('  ·  '), color: th.textMuted, size: 10, align: 'left', baseline: 'middle' });
+    else out.push({ k: 'text', x, y: y + 22, text: parts.join('  ·  '), color: th.textMuted, size: 10, align: 'right', baseline: 'middle' });
+  }
 }

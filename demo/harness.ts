@@ -193,4 +193,6 @@ async function run(n: number): Promise<void> {
 }
 
 document.getElementById('run')!.onclick = () => run(Number((document.getElementById('n') as HTMLInputElement).value) || 50);
-run(Number(new URLSearchParams(location.search).get('n')) || 50);
+const n0 = Number(new URLSearchParams(location.search).get("n")) || 50;
+(document.getElementById("n") as HTMLInputElement).value = String(n0);
+run(n0);

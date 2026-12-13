@@ -77,7 +77,7 @@ a { color: var(--accent); }
 
 @media (max-width: 860px) {
   .tag { display: none; }
-  .layout { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
-  .panel { border-left: 0; border-top: 1px solid var(--line); max-height: 38vh; }
+  .layout { grid-template-columns: 1fr; grid-template-rows: minmax(58vh, 1fr) auto; }
+  .panel { border-left: 0; border-top: 1px solid var(--line); max-height: 34vh; }
   .layout.nopanel { grid-template-rows: 1fr 0; }
 }
