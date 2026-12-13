@@ -160,6 +160,14 @@ export interface IntrabarPath {
  * What the chart shows, as plain JSON: for an AI agent, a test harness or a screen reader. Summaries of the visible
  * window, never the raw series (a few bars at most). Times are epoch ms plus ISO strings in UTC.
  */
+/** One expected one-minute bucket inside a bar, and what we hold for it. */
+export interface MinuteEvidence {
+  t: Time;
+  status: 'official' | 'provisional' | 'missing';
+  /** Set only when complete official minutes settle which extreme came first. */
+  mark?: 'H' | 'L';
+}
+
 export interface ChartDescription {
   symbol: string;
   timeframe: TimeframeId;
@@ -168,7 +176,7 @@ export interface ChartDescription {
   last: { time: string; open: number; high: number; low: number; close: number; changePct: number; forming: boolean } | null;
   visible: { changePct: number; high: number; low: number; maxDrawdownPct: number; maxRunUpPct: number; efficiency: number } | null;
   selection: { from: string; to: string; bars: number; changePct: number; maxDrawdownPct: number; maxRunUpPct: number; efficiency: number; realizedVolPct: number | null } | null;
-  hover: { time: string; open: number; high: number; low: number; close: number; xray: { order: string; reason: string; source: string } | null; settledFrom: number[] | null } | null;
+  hover: { time: string; open: number; high: number; low: number; close: number; xray: { order: string; reason: string; source: string } | null; settledFrom: number[] | null; evidence: Array<{ time: string; status: string; mark: string | null }> | null } | null;
   indicators: Array<{ type: string; period: number; value: number | null }>;
   feed: { state: FeedState; secondsSinceLastPrice: number | null; message: string | null };
   integrity: { gapsOnScreen: number; gapsDetected: number; barsHealed: number; barsSettled: number; liveBarsCorrected: number; duplicatesDropped: number; outOfOrder: number; reconnects: number };
@@ -696,6 +704,26 @@ export class ChartModel {
    * Preference: complete one-minute bars (provider aggregates, every minute present) > prices received live >
    * partial one-minute bars. The order of the extremes is only claimed when the evidence settles it.
    */
+  intrabarEvidence(i: number): MinuteEvidence[] | null {
+    const s = this.series;
+    const base = this.inst.series.get('1m');
+    if (i < 0 || i >= s.length || !base || !base.length) return null;
+    const n = Math.round(s.tf / base.tf);
+    if (n < 2 || n > 15) return null; // more cells than that are unreadable
+    const path = this.intrabar(i);
+    const proven = !!path && path.source === '1m bars' && path.complete && path.order !== 'unknown';
+    const out: MinuteEvidence[] = [];
+    for (let j = 0; j < n; j++) {
+      const t = s.t[i] + j * base.tf;
+      const q = base.indexOf(t);
+      const cell: MinuteEvidence = { t, status: q < 0 ? 'missing' : base.src[q] === SRC_HISTORY || base.src[q] === SRC_BACKFILL ? 'official' : 'provisional' };
+      if (proven && t === path.highAt) cell.mark = 'H';
+      if (proven && t === path.lowAt) cell.mark = 'L';
+      out.push(cell);
+    }
+    return out;
+  }
+
   intrabar(i: number): IntrabarPath | null {
     const s = this.series;
     if (i < 0 || i >= s.length) return null;
@@ -809,6 +837,7 @@ export class ChartModel {
         time: iso(s.t[i]), open: s.o[i], high: s.h[i], low: s.l[i], close: s.c[i],
         xray: p ? { order: p.order, reason: p.reason, source: `${p.samples} ${p.source === 'ticks' ? 'live prices' : 'one-minute bars'}${p.complete ? '' : ' (partial)'}` } : null,
         settledFrom: fix ? [...fix] : null,
+        evidence: this.intrabarEvidence(i)?.map((c) => ({ time: iso(c.t), status: c.status, mark: c.mark ?? null })) ?? null,
       };
     }
     const notes: string[] = [];

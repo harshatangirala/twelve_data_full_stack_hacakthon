@@ -10,7 +10,7 @@
 6. Click **⟳ Refresh** in Tab A just before you start. Do not promise exact counts on stage.
 
 ## 0:00 The claim (20 s)
-"Tickframe is a charting engine we wrote from scratch: about 25 KB gzip, no dependencies, no framework. Its job is to stay correct when the feed is not. This is live Twelve Data through our own proxy; the API key never leaves the server."
+"Tickframe is a charting engine we wrote from scratch: about 26 KB gzip, no dependencies, no framework. Its job is to stay correct when the feed is not. This is live Twelve Data through our own proxy; the API key never leaves the server."
 
 ## 0:20 Basics (40 s), Tab A
 - Drag the candles **to the right** to go back in time, then wheel-zoom: "the bar under the cursor stays put."
@@ -19,11 +19,11 @@
 
 ## 1:00 Measure: what a move cost to hold (40 s)
 Guide tab → **Measure a move**, drag across a continuous move.
-"Change, plus what the bars prove you sat through: drawdown and run-up are lower bounds, because inside one bar we only know open, then high and low, then close. Volatility, and an efficiency ratio that tells a trend from chop. One drag."
+"Change, plus what the bars prove you sat through: drawdown and run-up are lower bounds, because inside one bar we only know open, then high and low, then close. Volatility, and an efficiency ratio that tells a trend from chop. One drag." Say the number with its caveat: "drawdown of **at least** 1.83%".
 
 ## 1:40 Bar X-ray (30 s)
 Guide tab → **Look inside a candle** (opens 5m). Hover a completed candle with a long wick.
-Read exactly what the card says ("Low first ▼ · H in 13:18 · L in 13:16"). "When the minutes can't settle it, it says *order unknown* and why."
+Read exactly what the card says ("Low first ▼ · H in 13:18 · L in 13:16"). Point at the strip: "five minutes, all official: the low was in one minute and the high in a later one. When the minutes can't settle it, it says *order unknown* and why, and marks nothing."
 
 ## 2:10 Can I trust this candle? (60 s), Tab B
 - Point at the seam: "These minutes never reached us. We don't draw a flat bar; we show the hole."
@@ -39,7 +39,7 @@ Read exactly what the card says ("Low first ▼ · H in 13:18 · L in 13:16"). "
 ## 4:10 Phone and engineering proof (40 s)
 - Show the phone: tabs, pinch, long-press a candle. "Lock it and come back: it reconnects and backfills."
 - Tab C, **Run again**: "60 mount-to-destroy cycles: zero tracked resources left." Tab D: "One script tag."
-- "The core compiles with no DOM types; 67 tests run it headless."
+- "The core compiles with no DOM types; 69 tests run it headless."
 
 ## 4:50 Close (10 s)
 "Two workflows on a solid core instead of a widget catalogue. Two independent AI reviews found real bugs; DECISIONS.md says what we fixed and what we didn't."

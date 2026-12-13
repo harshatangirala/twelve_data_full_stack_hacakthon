@@ -6,8 +6,8 @@ Status: `[x]` done and demoable · `[~]` partial · `[ ]` not done. Each line na
 
 | # | | Requirement (brief wording) | Where | Proof |
 |---|---|---|---|---|
-| C1 | [x] | "Build a lean, flexible charting library from scratch. No Chart.js, no TradingView Lightweight Charts, no uPlot" | `src/` | `package.json`: zero runtime dependencies; 25.4 KB gzip (18.4 KB core) |
-| C2 | [x] | "No heavy frontend framework, no one-off script" | whole repo | Vanilla TS modules, 67 tests, benchmark |
+| C1 | [x] | "Build a lean, flexible charting library from scratch. No Chart.js, no TradingView Lightweight Charts, no uPlot" | `src/` | `package.json`: zero runtime dependencies; 26.0 KB gzip (18.9 KB core) |
+| C2 | [x] | "No heavy frontend framework, no one-off script" | whole repo | Vanilla TS modules, 69 tests, benchmark |
 | C3 | [x] | "Write the charting logic and rendering yourself. Canvas is a good fit" | `src/core`, `src/render` | Canvas 2D display-list interpreter |
 | C4 | [x] | "Framework-agnostic core... Skip React, Vue, Angular, and bloated build chains" | `scripts/build.mjs` | One esbuild script; Node runs the TS tests natively |
 | C5 | [x] | "Keep chart state, data and time-scale math, and rendering in separate layers" | `src/core` / `src/render` / `src/dom` | `tsconfig.core.json` compiles the core with no DOM lib |

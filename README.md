@@ -8,13 +8,13 @@ A real-time financial charting engine written from scratch in TypeScript: no cha
 
 <sub>Served from the author's machine by `server/server.ts` through a Cloudflare quick tunnel (`RUN_PUBLIC.cmd`). A quick tunnel is a temporary address: if it is restarted the address changes. Run it locally with the quick start below.</sub>
 
-![Tickframe: live BTC/USD 5m; the Bar X-ray card shows that bar's low came first, proved from five 1m bars](docs/img/tickframe.jpg)
+![Tickframe: live BTC/USD 5m; Bar X-ray with its five-minute evidence strip, low first then high](docs/img/tickframe.jpg)
 
 | | |
 |---|---|
-| Library size | **25.4 KB** gzip, minified (full browser library), **18.4 KB** gzip (portable core only) |
+| Library size | **26.0 KB** gzip, minified (full browser library), **18.9 KB** gzip (portable core only) |
 | Runtime dependencies | **0** in the library (the demo server uses `ws`). Type declarations included (`dist/types`), checked from a consumer project under `bundler` and `node16` resolution |
-| Tests | **67** (`npm test`), including a 300-shuffle order-independence property test and regression tests for issues found by two independent reviews (`test/review*.test.ts`) |
+| Tests | **69** (`npm test`), including a 300-shuffle order-independence property test and regression tests for issues found by two independent reviews (`test/review*.test.ts`) |
 | Lifecycle | `harness.html?n=60`: 60 mount → feed → drag → zoom → resize → switch timeframe → `destroy()` cycles, every other one destroyed in the middle of a touch long-press. **0** tracked listeners, intervals, timeouts, animation frames or observers left, and the host element is empty right after `destroy()`. Heap is shown but not asserted (garbage collection is the browser's call). |
 | Frame cost | Headless CPU time to ingest one tick and build both layers' draw commands (canvas painting is not included): **0.6 ms** with 50k bars loaded (165 drawn), **1.9 ms** with 150k loaded and fully zoomed out (about 3,000 in view, aggregated per pixel column). `node bench/frame.bench.ts`, Node 24. |
 
@@ -39,7 +39,7 @@ We checked TradingView's documentation for each claim (sources in [docs/RESEARCH
 | **"Can I trust this candle?"** Feed integrity with provenance | A live status badge (LIVE, quiet Ns, reconnecting in Ns, rejected), gap seams with their exact times, a mark on every bar restored from REST, an amber dot on every live candle the official bar corrected (hover: `SETTLED H 87,001→87,010`), counters for duplicates, out-of-order, heals and corrections, and an Activity log. | We found no documented way to see which bars were missing, restored or corrected. |
 | **"What did this move cost to hold?"** Instant Measure | Drag once across bars: % change, the drawdown and run-up the bars *prove* (a lower bound, see rules), realized volatility, trend efficiency (Kaufman ER), up/down bars. | The Date & Price Range tools report change, %, bars, time and volume, and volatility exists as a separate indicator. We found no single selection that also gives drawdown and trend efficiency. |
 
-A third, smaller one: **Bar X-ray**. Hover a candle on 5m or higher to see the path inside it from the provider's one-minute bars, and which extreme came first, stated only when the minute bars prove it (every minute present and official, the high and the low in different minutes). Otherwise the card says "order unknown" and why. On 1m it shows the prices received live, labelled as a sample. TradingView exposes lower-timeframe data to Pine scripts (`request.security_lower_tf`) and to its strategy tester (Bar Magnifier); hovering a candle does not show it.
+A third, smaller one: **Bar X-ray**. Hover a candle on 5m or higher to see the path inside it from the provider's one-minute bars, and which extreme came first, stated only when the minute bars prove it (every minute present and official, the high and the low in different minutes). Otherwise the card says "order unknown" and why. An evidence strip under the graph shows every expected minute as official, provisional or missing, and marks H and L only when the order is proven; `describe()` returns the same cells. On 1m it shows the prices received live, labelled as a sample. TradingView exposes lower-timeframe data to Pine scripts (`request.security_lower_tf`) and to its strategy tester (Bar Magnifier); hovering a candle does not show it.
 
 **For agents as well as people.** `chart.describe()` returns what is on screen as plain JSON: the visible window's change, range and proven drawdown, the selection, the hovered bar with its X-ray verdict, indicator values, integrity counters, the feed state and plain-language caveats. An AI assistant or a test reads the chart without scraping pixels, and never receives the raw series. The demo's **Copy view for AI** button puts it on the clipboard. Coding agents start at [AGENTS.md](AGENTS.md).
 
@@ -52,7 +52,7 @@ npm install
 cp .env.example .env        # put TWELVEDATA_API_KEY=... in it; the key never reaches the browser
 npm run build               # dist/ (library) and site/ (demo)
 node server/server.ts       # http://localhost:8787
-npm test                    # 67 tests
+npm test                    # 69 tests
 npm run typecheck           # also proves src/core compiles with NO DOM types
 ```
 

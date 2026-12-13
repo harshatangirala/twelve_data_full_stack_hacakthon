@@ -532,7 +532,10 @@ function buildXray(out: Cmd[], m: ChartModel, v: View, i: number, ax: number, ay
     }
   }
   const w = 264;
-  const h = (path ? 152 : 64) + (diffs.length ? 20 : 0);
+  let h = (path ? 152 : 64) + (diffs.length ? 20 : 0);
+  // The evidence strip needs its own room; a very short plot keeps the plain card.
+  const cells = path && v.plot.h >= h + 36 ? m.intrabarEvidence(i) : null;
+  if (cells) h += 32;
   const r = placeCard(v, ax, ay, w, h);
   card(out, m, r);
   const tz = m.opts.timeZone;
@@ -593,7 +596,23 @@ function buildXray(out: Cmd[], m: ChartModel, v: View, i: number, ax: number, ay
   out.push({ k: 'circle', x: hx, y: py(path.high), r: 3.5, color: th.up });
   out.push({ k: 'circle', x: lx, y: py(path.low), r: 3.5, color: th.down });
 
-  const y1 = gy + gh + 16;
+  if (cells) {
+    // One labelled cell per expected minute, lined up under the graph.
+    const cw = gw / cells.length;
+    const top = gy + gh + 4;
+    cells.forEach((c, k) => {
+      const x = gx + k * cw;
+      const mark = c.mark === 'H' ? th.up : c.mark === 'L' ? th.down : null;
+      out.push({ k: 'rect', x: x + 1, y: top, w: cw - 2, h: 26, color: c.status === 'official' ? th.accentFill : 'rgba(0,0,0,0)', radius: 3, stroke: mark ?? (c.status === 'provisional' ? th.warn : th.panelBorder) });
+      const wide = cw >= 40;
+      const head = wide ? `${c.mark ? `${c.mark} ` : ''}${formatHM(c.t, tz).slice(-3)}` : (c.mark ?? (c.status === 'official' ? '✓' : c.status === 'provisional' ? '?' : '–'));
+      const color = mark ?? (c.status === 'provisional' ? th.warn : th.textStrong);
+      out.push({ k: 'text', x: x + cw / 2, y: top + (wide ? 8 : 13), text: head, color, size: 10, weight: 700, mono: true, align: 'center', baseline: 'middle' });
+      if (wide) out.push({ k: 'text', x: x + cw / 2, y: top + 19, text: c.status === 'provisional' ? 'prov.' : c.status, color: c.status === 'provisional' ? th.warn : th.textMuted, size: 9, align: 'center', baseline: 'middle' });
+    });
+  }
+
+  const y1 = gy + gh + 16 + (cells ? 32 : 0);
   const where = (t: Time): string => (mins ? formatHM(t, tz) : `+${formatClock(t - t0)}`);
   if (path.order === 'unknown') {
     spans(out, measure, r.x + 10, y1, [

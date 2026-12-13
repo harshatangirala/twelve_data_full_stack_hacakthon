@@ -142,3 +142,24 @@ test('phones: the X-ray card is drawn on a 390px-wide chart and stays inside it'
   assert.ok(title, 'card is shown');
   assert.ok(title!.x >= 0 && title!.x < 390 && title!.y > 0 && title!.y < 320);
 });
+
+test('evidence strip: H and L are marked only when official minutes prove the order', () => {
+  const m = model('5m');
+  m.setHistory([{ time: T0, open: 100, high: 120, low: 80, close: 100 }], '5m', false);
+  const mins = [[100, 101, 80], [100, 120, 99], [100, 101, 99], [100, 101, 99], [100, 101, 99]].map(([o, h, l], k) => ({ time: T0 + k * M, open: o, high: h, low: l, close: 100 }));
+  m.setHistory(mins, '1m', false);
+  assert.deepEqual(m.intrabarEvidence(0)!.map((c) => [c.status, c.mark ?? '']), [['official', 'L'], ['official', 'H'], ['official', ''], ['official', ''], ['official', '']]);
+  m.setCrosshair(m.plotW - 10, 100);
+  assert.equal(m.describe(T0).hover!.evidence!.length, 5);
+});
+
+test('evidence strip: a missing or live-built minute is labelled and nothing is highlighted', () => {
+  const m = model('5m');
+  m.setHistory([{ time: T0, open: 100, high: 120, low: 80, close: 100 }], '5m', false);
+  m.setHistory([{ time: T0, open: 100, high: 101, low: 80, close: 100 }, { time: T0 + M, open: 100, high: 120, low: 99, close: 100 }], '1m', false);
+  m.applyTick({ time: T0 + 3 * M, price: 100 }, T0 + 3 * M);
+  const cells = m.intrabarEvidence(0)!;
+  assert.deepEqual(cells.map((c) => c.status), ['official', 'official', 'missing', 'provisional', 'missing']);
+  assert.ok(cells.every((c) => !c.mark));
+  assert.equal(m.intrabar(0)!.order, 'unknown');
+});

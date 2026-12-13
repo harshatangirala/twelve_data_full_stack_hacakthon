@@ -27,7 +27,7 @@ A fuller, type-checked host (history paging, live feed, unmount) is `demo/host-e
 
 ## Reading the chart without pixels
 
-`chart.describe()` returns JSON: symbol, timeframe, visible window (ISO times, bar count, following live or not), last bar and whether it is provisional, the visible window's change/high/low/proven drawdown/run-up/efficiency, the measured selection, the hovered bar with its X-ray verdict, indicator values, integrity counters, feed state, and `notes` (plain-language caveats). It never contains the raw series. Use it to assert in tests ("gapsOnScreen is 0 after the heal") or to answer a user's question about the view.
+`chart.describe()` returns JSON: symbol, timeframe, visible window (ISO times, bar count, following live or not), last bar and whether it is provisional, the visible window's change/high/low/proven drawdown/run-up/efficiency, the measured selection, the hovered bar with its X-ray verdict and minute-by-minute evidence (official, provisional, missing), indicator values, integrity counters, feed state, and `notes` (plain-language caveats). It never contains the raw series. Use it to assert in tests ("gapsOnScreen is 0 after the heal") or to answer a user's question about the view.
 
 Other read paths: `getBars(from, to, {timeframe})` (copies), `getRangeStats(from, to)` (bars opening in `[from, to]`, `null` if none), `getIntegrity()`, `getStats()`, `getVisibleRange()`. Events: `crosshair`, `viewport`, `requestHistory`, `gap`, `measure`, `timeframe`, `mode`.
 

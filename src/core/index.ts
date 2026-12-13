@@ -15,6 +15,6 @@ export type { Cmd, Measure, HitRegion } from './display-list.ts';
 export { Emitter } from './emitter.ts';
 export {
   ChartModel, resolveOptions, DIRTY_ALL, DIRTY_MAIN, DIRTY_OVERLAY, TIME_AXIS_H,
-  type ChartOptions, type ChartEvents, type FeedStatus, type FeedState, type IntrabarPath, type ChartDescription,
+  type ChartOptions, type ChartEvents, type FeedStatus, type FeedState, type IntrabarPath, type ChartDescription, type MinuteEvidence,
 } from './model.ts';
 export { computeView, buildMain, buildOverlay, xOf, yOf, type View } from './frame.ts';
