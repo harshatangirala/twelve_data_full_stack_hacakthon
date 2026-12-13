@@ -19,11 +19,18 @@ export interface RangeStats {
   highTime: Time;
   lowTime: Time;
   rangePct: number;
-  /** Worst peak-to-trough fall as a ratio (negative): a bar's high only counts against later bars' lows. */
+  /**
+   * Worst peak-to-trough fall that the bars PROVE happened, as a ratio (negative). Inside one bar only the order
+   * open -> {high, low} -> close is known, so a bar's high counts against its own close and every later price, never
+   * against its own low. A conservative bound: the true drawdown can only be larger.
+   */
   maxDrawdownPct: number;
-  /** Best trough-to-peak rise as a ratio (positive), same ordering rule. */
+  /** Best trough-to-peak rise that the bars prove (positive), same ordering rule. */
   maxRunUpPct: number;
-  /** Annualised standard deviation of close-to-close log returns (24/7 calendar). NaN with fewer than 3 bars. */
+  /**
+   * Annualised standard deviation of close-to-close log returns between ADJACENT bars (returns across a missing
+   * interval or a market closure are skipped), on a 24/7 calendar. NaN with fewer than 2 returns.
+   */
   realizedVolPct: number;
   /** Kaufman efficiency ratio: |net move| / sum of |bar-to-bar moves|. 1 = straight line, near 0 = chop. */
   efficiency: number;
@@ -79,12 +86,18 @@ export function rangeStats(s: BarSeries, i0: number, i1: number): RangeStats | n
     if (ru > mru) mru = ru;
     if (h > peak) peak = h;
     if (l < trough) trough = l;
+    // The close comes after both of the bar's extremes.
+    const c = s.c[i];
+    const ddc = (c - peak) / peak;
+    if (ddc < mdd) mdd = ddc;
+    const ruc = (c - trough) / trough;
+    if (ruc > mru) mru = ruc;
     volume += s.v[i];
     if (s.c[i] > s.o[i]) up++;
     else if (s.c[i] < s.o[i]) down++;
     path += Math.abs(s.c[i] - prev);
     prev = s.c[i];
-    if (i > a && s.c[i - 1] > 0 && s.c[i] > 0) {
+    if (i > a && s.t[i] - s.t[i - 1] === s.tf && s.c[i - 1] > 0 && s.c[i] > 0) {
       const r = Math.log(s.c[i] / s.c[i - 1]);
       sumR += r;
       sumR2 += r * r;

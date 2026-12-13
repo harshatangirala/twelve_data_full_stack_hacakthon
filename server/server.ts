@@ -198,6 +198,21 @@ class Upstream {
       this.messages++;
       this.lastMessageAt = Date.now();
       const raw = String(ev.data);
+      if (raw.includes('"event":"subscribe-status"')) {
+        // Relay provider rejections to the clients that asked for those symbols (a rejected source must not look live).
+        try {
+          const m = JSON.parse(raw) as { fails?: Array<{ symbol?: string }> };
+          for (const f of m.fails ?? []) {
+            const set = this.subs.get(String(f?.symbol ?? ''));
+            if (!set) continue;
+            const out = JSON.stringify({ event: 'subscribe-status', status: 'error', success: [], fails: [{ symbol: f.symbol }], message: 'rejected by provider' });
+            for (const c of set) if (c.readyState === c.OPEN) c.send(out);
+          }
+        } catch {
+          /* ignore malformed provider frames */
+        }
+        return;
+      }
       if (!raw.includes('"event":"price"')) return;
       let symbol = '';
       try {
@@ -252,9 +267,14 @@ const MIME: Record<string, string> = {
 };
 
 function clientIp(req: http.IncomingMessage): string {
-  // Behind a tunnel or proxy the socket address is the proxy; prefer its forwarded header.
-  const fwd = req.headers['cf-connecting-ip'] ?? req.headers['x-forwarded-for'];
-  return (Array.isArray(fwd) ? fwd[0] : fwd)?.split(',')[0].trim() || req.socket.remoteAddress || '?';
+  // The visitor address is only trusted from the local tunnel (cloudflared runs on this machine and sets
+  // cf-connecting-ip). A request from anywhere else is attributed to its own socket address, so a forged header
+  // cannot dodge the per-client budget.
+  const peer = req.socket.remoteAddress ?? '?';
+  const local = peer === '127.0.0.1' || peer === '::1' || peer === '::ffff:127.0.0.1';
+  const cf = req.headers['cf-connecting-ip'];
+  const v = Array.isArray(cf) ? cf[0] : cf;
+  return local && v ? v.trim().slice(0, 64) : peer;
 }
 
 const SECURITY_HEADERS = {
@@ -268,7 +288,15 @@ function json(res: http.ServerResponse, code: number, body: unknown): void {
   res.end(JSON.stringify(body));
 }
 
-const server = http.createServer(async (req, res) => {
+const server = http.createServer((req, res) => {
+  handle(req, res).catch((err) => {
+    console.error('[http] request failed:', scrub(String((err as Error)?.message ?? err)));
+    if (!res.headersSent) res.writeHead(400, { 'content-type': 'text/plain' });
+    res.end();
+  });
+});
+
+async function handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://local');
   if (url.pathname === '/api/history') {
     const symbol = url.searchParams.get('symbol') ?? '';
@@ -276,7 +304,11 @@ const server = http.createServer(async (req, res) => {
     const count = Math.min(5000, Math.max(1, Math.floor(Number(url.searchParams.get('count')) || 500)));
     const before = Number(url.searchParams.get('before')) || null;
     const start = Number(url.searchParams.get('start')) || null;
-    if (!SYMBOL_RE.test(symbol) || !INTERVALS[tf]) return json(res, 400, { error: 'bad symbol or tf' });
+    // Dates must be real epoch milliseconds between 1970 and 2100.
+    const okDate = (t: number | null): boolean => t === null || (Number.isFinite(t) && t > 0 && t < 4_102_444_800_000);
+    if (!SYMBOL_RE.test(symbol) || !Object.prototype.hasOwnProperty.call(INTERVALS, tf) || !okDate(before) || !okDate(start)) {
+      return json(res, 400, { error: 'bad symbol, tf or date' });
+    }
     if (!allowIp(clientIp(req))) return json(res, 429, { error: 'too many requests' });
     try {
       return json(res, 200, { symbol, tf, bars: await history(symbol, tf, count, before, start) });
@@ -287,10 +319,17 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/health') {
     return json(res, 200, { upstream: upstream.state, symbols: upstream.symbols(), messages: upstream.messages, lastMessageAt: upstream.lastMessageAt, clients: wss.clients.size, restCalls });
   }
-  let rel = decodeURIComponent(url.pathname);
+  let rel: string;
+  try {
+    rel = decodeURIComponent(url.pathname);
+  } catch {
+    res.writeHead(400, { 'content-type': 'text/plain' }).end('bad path');
+    return;
+  }
   if (rel.endsWith('/')) rel += 'index.html';
-  const file = path.join(SITE, path.normalize(rel).replace(/^([/\\])+/, ''));
-  if (!file.startsWith(SITE)) {
+  const file = path.resolve(SITE, '.' + path.sep + path.normalize(rel).replace(/^([/\\])+/, ''));
+  const inside = path.relative(SITE, file);
+  if (!inside || inside.startsWith('..') || path.isAbsolute(inside)) {
     res.writeHead(403).end();
     return;
   }
@@ -302,11 +341,11 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { ...SECURITY_HEADERS, 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
     res.end(data);
   });
-});
+}
 
 // ------------------------------------------------------------------------------------------ ws fan-out
 
-const wss = new WebSocketServer({ noServer: true });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 server.on('upgrade', (req, socket, head) => {
   if (!req.url?.startsWith('/ws')) {
     socket.destroy();
@@ -324,6 +363,8 @@ wss.on('connection', (c: WsClient) => {
     } catch {
       return;
     }
+    // Only plain objects: `null`, numbers or arrays are valid JSON but not messages.
+    if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return;
     if (msg.action === 'heartbeat') {
       c.send(JSON.stringify({ event: 'heartbeat', status: 'ok' }));
       return;
@@ -364,3 +405,6 @@ const shutdown = (): void => {
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+// Last line of defence for a single-process demo: log and keep serving rather than take every page down.
+process.on('uncaughtException', (err) => console.error('[server] uncaught:', scrub(String(err?.message ?? err))));
+process.on('unhandledRejection', (err) => console.error('[server] unhandled rejection:', scrub(String((err as Error)?.message ?? err))));

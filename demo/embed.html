@@ -22,31 +22,50 @@
 <!-- The whole integration: one script, one div, ~20 lines. Same API the TypeScript demo uses. -->
 <script src="lib/tickframe.iife.js"></script>
 <script>
-  const params = new URLSearchParams(location.search);
-  const symbol = params.get('symbol') || 'ETH/USD';
-  const tf = params.get('tf') || '1m';
-  const chart = Tickframe.createChart(document.getElementById('c'), { symbol, timeframe: tf, sourceLabel: 'Twelve Data', touchAction: 'pan-y' });
+(function () {
+  // Everything stays inside this function: no chart, feed or bar is reachable from window or the DOM.
+  var params = new URLSearchParams(location.search);
+  var symbol = params.get('symbol') || 'ETH/USD';
+  var tf = params.get('tf') || '1m';
+  var chart = null;
+  var feed = null;
 
-  chart.on('requestHistory', async (req) => {
-    const q = new URLSearchParams({ symbol: req.symbol, tf: req.timeframe, count: req.count });
-    if (req.before) q.set('before', req.before);
-    try {
-      const { bars } = await (await fetch('api/history?' + q)).json();
-      req.before ? chart.prependHistory(bars, { exhausted: bars.length === 0 }) : chart.setHistory(bars);
-    } catch (e) { chart.historyFailed(req.before); }
-  });
+  function mount() {
+    chart = Tickframe.createChart(document.getElementById('c'), { symbol: symbol, timeframe: tf, sourceLabel: 'Twelve Data', touchAction: 'pan-y', continuous: /^(BTC|ETH|SOL)\//.test(symbol) });
+    var c = chart;
+    c.on('requestHistory', async function (req) {
+      var q = new URLSearchParams({ symbol: req.symbol, tf: req.timeframe, count: req.count });
+      if (req.before) q.set('before', req.before);
+      try {
+        var res = await fetch('api/history?' + q);
+        var body = await res.json();
+        if (!res.ok || !body.bars) throw new Error(body.error || 'HTTP ' + res.status);
+        if (req.before) c.prependHistory(body.bars, { timeframe: req.timeframe, exhausted: body.bars.length === 0 });
+        else c.setHistory(body.bars, { timeframe: req.timeframe });
+      } catch (e) { c.historyFailed(req.before); }
+    });
+    feed = new Tickframe.FeedClient({
+      url: (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws',
+      symbols: [symbol],
+      onTick: function (_sym, tick) { c.pushTick(tick); },
+      onStatus: function (s) { c.setFeedStatus({ state: s.state === 'open' ? 'live' : s.state === 'stopped' ? 'offline' : s.state, attempt: s.attempt, retryAt: s.retryAt }); },
+      onReconnect: function () { c.noteReconnect(); },
+    });
+    feed.start();
+  }
 
-  const feed = new Tickframe.FeedClient({
-    url: (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws',
-    symbols: [symbol],
-    onTick: (_sym, tick) => chart.pushTick(tick),
-    onStatus: (s) => chart.setFeedStatus({ state: s.state === 'open' ? 'live' : s.state === 'stopped' ? 'offline' : s.state, attempt: s.attempt, retryAt: s.retryAt }),
-    onReconnect: () => chart.noteReconnect(),
-  });
-  feed.start();
+  // The host owns its feed; the chart owns its canvases, listeners and timers. Unmount stops both.
+  function unmount() {
+    if (feed) feed.stop();
+    if (chart) chart.destroy();
+    feed = chart = null;
+  }
 
-  // Embedded views come and go: destroy() releases every listener, timer and frame.
-  window.addEventListener('pagehide', () => { feed.stop(); chart.destroy(); });
+  mount();
+  window.addEventListener('pagehide', unmount);
+  // Back/forward cache: the page can come back without reloading, so mount again.
+  window.addEventListener('pageshow', function (e) { if (e.persisted && !chart) mount(); });
+})();
 </script>
 </body>
 </html>

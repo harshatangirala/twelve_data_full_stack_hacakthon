@@ -73,6 +73,16 @@ export function priceTicks(r: PriceRange, height: number, minGapPx = 40): { tick
   return { ticks, step };
 }
 
+/** Exact decimals of a tick step (0.25 -> 2, 0.0002 -> 4), so adjacent axis labels never print the same text. */
+export function stepDecimals(step: number): number {
+  if (!(step > 0)) return 0;
+  for (let d = 0; d < 12; d++) {
+    const x = step * 10 ** d;
+    if (Math.abs(x - Math.round(x)) < 1e-6 * Math.max(1, x)) return d;
+  }
+  return 12;
+}
+
 export function decimalsForStep(step: number): number {
   if (!(step > 0) || step >= 1) return 0;
   return Math.min(10, Math.ceil(-Math.log10(step) - 1e-9));

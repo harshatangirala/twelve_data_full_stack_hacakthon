@@ -159,19 +159,54 @@ export class BarSeries {
     return { index: i, kind };
   }
 
-  /** Replace everything with validated, sorted, de-duplicated bars. Returns how many bars were repaired. */
-  load(bars: readonly Bar[], formingLast: boolean): number {
+  /**
+   * Replace everything with validated, sorted, de-duplicated bars. Returns how many bars were repaired and how many
+   * live bars were kept.
+   * - Live bars NEWER than the last history bar are kept: a slow history response, or a background re-fetch,
+   *   must never erase prices that arrived while it was in flight.
+   * - A live bar at the same time as the last history bar only widens it (high/low) and keeps its latest close.
+   * - The last bar counts as still forming (ticks may extend it) unless `now` shows its bucket closed more than a
+   *   minute ago; a closed page is fully authoritative.
+   */
+  load(bars: readonly Bar[], formingLast: boolean, now = NaN): { repaired: number; kept: number } {
     const clean = sanitizeBars(bars);
+    const lastT = clean.bars.length ? clean.bars[clean.bars.length - 1].time : -Infinity;
+    const live: number[][] = [];
+    for (let i = this.lowerBound(lastT); i < this.n; i++) {
+      if (this.src[i] === SRC_LIVE || this.src[i] === SRC_FORMING) {
+        live.push([this.t[i], this.o[i], this.h[i], this.l[i], this.c[i], this.v[i], this.ft[i], this.lt[i]]);
+      }
+    }
     this.n = 0;
-    this.reserve(clean.bars.length);
+    this.reserve(clean.bars.length + live.length);
     for (const b of clean.bars) {
       const i = this.n++;
       this.write(i, b.time, b.open, b.high, b.low, b.close, b.volume ?? 0, b.time, b.time, SRC_HISTORY);
     }
-    if (formingLast && this.n) this.src[this.n - 1] = SRC_FORMING;
+    const closed = Number.isFinite(now) && lastT + this.tf + 60_000 <= now;
+    const forming = formingLast && this.n > 0 && !closed;
+    if (forming) this.src[this.n - 1] = SRC_FORMING;
+    let kept = 0;
+    for (const [t, o, h, l, c, v, ft, lt] of live) {
+      if (t === lastT) {
+        if (!forming) continue; // closed history bar: authoritative
+        const i = this.n - 1;
+        if (h > this.h[i]) this.h[i] = h;
+        if (l < this.l[i]) this.l[i] = l;
+        if (lt > t) {
+          this.c[i] = c;
+          this.lt[i] = lt;
+        }
+        kept++;
+        continue;
+      }
+      const i = this.n++;
+      this.write(i, t, o, h, l, c, v, ft, lt, SRC_LIVE);
+      kept++;
+    }
     this.exhausted = false;
     this.version++;
-    return clean.repaired;
+    return { repaired: clean.repaired, kept };
   }
 
   /** Insert older bars in front. Bars at or after the first held bar are skipped (held data is fresher). */

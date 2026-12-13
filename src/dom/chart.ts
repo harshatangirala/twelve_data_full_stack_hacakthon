@@ -1,6 +1,6 @@
 import type { Bar, Tick, Time, TimeframeId } from '../core/types.ts';
 import type { HitRegion, Measure } from '../core/display-list.ts';
-import { ChartModel, DIRTY_ALL, DIRTY_MAIN, DIRTY_OVERLAY, type ChartEvents, type ChartOptions, type FeedStatus } from '../core/model.ts';
+import { ChartModel, DIRTY_ALL, DIRTY_MAIN, DIRTY_OVERLAY, type ChartDescription, type ChartEvents, type ChartOptions, type FeedStatus } from '../core/model.ts';
 import { computeView, buildMain, buildOverlay, type View } from '../core/frame.ts';
 import type { IntegrityStats, TickStatus } from '../core/instrument.ts';
 import type { RangeStats } from '../core/range-stats.ts';
@@ -68,8 +68,13 @@ export interface ChartApi {
   getRangeStats(from: Time, to: Time): RangeStats | null;
   getIntegrity(): IntegrityStats & { gapsVisible: number };
   getStats(): RenderStats;
-  /** Copies of bars (never the internal arrays). */
-  getBars(from?: Time, to?: Time): Bar[];
+  /** Copies of bars with open time in [from, to] (never the internal arrays). Default: the active timeframe. */
+  getBars(from?: Time, to?: Time, opts?: { timeframe?: TimeframeId }): Bar[];
+  /**
+   * What is on screen, as plain JSON (visible window summary, selection, hovered bar with its X-ray verdict,
+   * integrity, feed state, plain-language notes). Made for AI agents and test harnesses: no pixels, no raw series.
+   */
+  describe(): ChartDescription | null;
   on<K extends keyof ChartEvents>(event: K, fn: (payload: ChartEvents[K]) => void): () => void;
   destroy(): void;
   readonly destroyed: boolean;
@@ -253,8 +258,7 @@ export function createChart(container: HTMLElement, options: CreateChartOptions 
       },
       measureMode: () => model.measureMode,
       toggleMeasureMode: () => {
-        model.measureMode = !model.measureMode;
-        model.invalidate(DIRTY_OVERLAY);
+        model.setMeasureMode(!model.measureMode);
         schedule();
       },
       priceScale: (f) => {
@@ -290,7 +294,7 @@ export function createChart(container: HTMLElement, options: CreateChartOptions 
   const api: ChartApi = {
     setHistory(bars, opts) {
       if (!live()) return;
-      model.setHistory(bars, opts?.timeframe ?? model.tf, opts?.formingLast ?? true);
+      model.setHistory(bars, opts?.timeframe ?? model.tf, opts?.formingLast ?? true, Date.now());
       schedule();
     },
     prependHistory(bars, opts) {
@@ -362,9 +366,7 @@ export function createChart(container: HTMLElement, options: CreateChartOptions 
     },
     setMeasureMode(on) {
       if (!live()) return;
-      model.measureMode = on;
-      if (!on) model.clearMeasure();
-      model.invalidate(DIRTY_OVERLAY);
+      model.setMeasureMode(!!on);
       schedule();
     },
     resize(width, height) {
@@ -395,18 +397,25 @@ export function createChart(container: HTMLElement, options: CreateChartOptions 
       return { from: s.t[view.from], to: s.t[view.to] };
     },
     getRangeStats(from, to) {
-      if (!live()) return null;
+      // Bars whose open time is in [from, to], the same inclusive rule as getBars(). No overlap -> null.
+      if (!live() || !(from <= to)) return null;
       const s = model.series;
-      if (!s.length) return null;
-      return rangeStats(s, s.lowerBound(from), Math.max(0, s.lowerBound(to + 1) - 1));
+      const a = s.lowerBound(from);
+      const b = s.lowerBound(to + 1) - 1;
+      if (a >= s.length || b < a) return null;
+      return rangeStats(s, a, b);
     },
     getIntegrity: () => model.integrity(),
     getStats: () => ({ ...stats }),
-    getBars(from = -Infinity, to = Infinity) {
-      const s = model.series;
+    getBars(from = -Infinity, to = Infinity, opts) {
+      const s = opts?.timeframe ? model.inst.series.get(opts.timeframe) : model.series;
       const out: Bar[] = [];
+      if (!s) return out;
       for (let i = s.lowerBound(from); i < s.length && s.t[i] <= to; i++) out.push(s.bar(i));
       return out;
+    },
+    describe() {
+      return live() ? model.describe(Date.now()) : null;
     },
     on(event, fn) {
       if (!live()) return () => {};

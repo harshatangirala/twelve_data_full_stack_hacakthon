@@ -62,6 +62,29 @@ window.clearInterval = ((id?: number) => {
   origClearInterval(id);
 }) as typeof window.clearInterval;
 
+// One-shot timers (the touch long-press uses one): pending ones after destroy would be a leak too.
+const origSetTimeout = window.setTimeout.bind(window);
+const origClearTimeout = window.clearTimeout.bind(window);
+const liveTimeouts = new Set<number>();
+let timeoutsAdded = 0;
+window.setTimeout = ((fn: TimerHandler, ms?: number, ...a: unknown[]) => {
+  let id = 0;
+  const track = tracking;
+  id = origSetTimeout((...args: unknown[]) => {
+    liveTimeouts.delete(id);
+    if (typeof fn === 'function') (fn as (...x: unknown[]) => void)(...args);
+  }, ms, ...a);
+  if (track) {
+    liveTimeouts.add(id);
+    timeoutsAdded++;
+  }
+  return id;
+}) as typeof window.setTimeout;
+window.clearTimeout = ((id?: number) => {
+  if (id !== undefined) liveTimeouts.delete(id);
+  origClearTimeout(id);
+}) as typeof window.clearTimeout;
+
 const origRaf = window.requestAnimationFrame.bind(window);
 const origCaf = window.cancelAnimationFrame.bind(window);
 window.requestAnimationFrame = (cb: FrameRequestCallback) => {
@@ -151,14 +174,28 @@ async function cycle(i: number): Promise<void> {
   chart.setTimeframe(TIMEFRAMES[i % TIMEFRAMES.length]);
   chart.setMeasureMode(true);
   await nextFrame();
+  if (i % 2 === 1) {
+    // Destroy in the middle of a touch long-press: its pending timer must be cancelled too.
+    chart.setMeasureMode(false);
+    pointer(canvas, 'pointerdown', 220, 120, { pointerType: 'touch', pointerId: 7 });
+  }
   chart.destroy();
+  if (div.childElementCount !== 0) emptyHostFailures++;
   chart.destroy(); // idempotent
   chart.pushTick({ time: now + 99_000, price: 1 }); // no-op after destroy, must not throw or schedule work
   div.remove();
 }
 
+let emptyHostFailures = 0;
+let running = false;
+
 async function run(n: number): Promise<void> {
+  if (running) return; // overlapping runs would share the counters
+  running = true;
   out.textContent = '';
+  emptyHostFailures = 0;
+  liveTimeouts.clear();
+  timeoutsAdded = 0;
   for (const c of Object.values(live)) if ('added' in c) (c.added = 0), (c.removed = 0);
   listenerKeys.clear();
   liveIntervals.clear();
@@ -175,24 +212,28 @@ async function run(n: number): Promise<void> {
     listeners: live.listeners.added - live.listeners.removed,
     intervals: live.intervals.added - live.intervals.removed,
     frames: live.frames.size,
+    timeouts: liveTimeouts.size,
     observers: live.observers.added - live.observers.removed,
     canvases: host.querySelectorAll('canvas').length,
+    hostsNotEmpty: emptyHostFailures,
   };
   log(`${n} mount → feed → interact → resize → switch TF → destroy cycles in ${ms.toFixed(0)} ms`);
   log(`listeners  added ${live.listeners.added}, removed ${live.listeners.removed}, live ${leaks.listeners}`);
   log(`intervals  added ${live.intervals.added}, cleared ${live.intervals.removed}, live ${leaks.intervals}`);
+  log(`timeouts   created ${timeoutsAdded}, pending after destroy ${leaks.timeouts}`);
   log(`rAF        pending after destroy ${leaks.frames}`);
   log(`observers  created ${live.observers.added}, disconnected ${live.observers.removed}, live ${leaks.observers}`);
-  log(`canvases   left in DOM ${leaks.canvases}`);
+  log(`canvases   left in DOM ${leaks.canvases} · host elements not empty right after destroy() ${leaks.hostsNotEmpty}`);
   const heap1 = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize;
   if (heap0 && heap1) log(`JS heap    ${(heap0 / 1048576).toFixed(1)} MB → ${(heap1 / 1048576).toFixed(1)} MB (GC-dependent, indicative only)`);
   const ok = Object.values(leaks).every((v) => v === 0);
-  log(ok ? 'PASS: destroy() released everything' : 'FAIL: something survived destroy()', ok ? 'pass' : 'fail');
+  log(ok ? 'PASS: zero tracked resources left after destroy() (listeners, intervals, timeouts, frames, observers, DOM nodes)' : 'FAIL: something survived destroy()', ok ? 'pass' : 'fail');
   document.title = ok ? 'PASS · lifecycle harness' : 'FAIL · lifecycle harness';
   (window as unknown as { harnessResult: unknown }).harnessResult = { ok, n, leaks, ms };
+  running = false;
 }
 
 document.getElementById('run')!.onclick = () => run(Number((document.getElementById('n') as HTMLInputElement).value) || 50);
-const n0 = Number(new URLSearchParams(location.search).get("n")) || 50;
+const n0 = Number(new URLSearchParams(location.search).get("n")) || 60;
 (document.getElementById("n") as HTMLInputElement).value = String(n0);
 run(n0);

@@ -98,10 +98,20 @@ export class Instrument {
     return s;
   }
 
-  setHistory(tf: TimeframeId, bars: readonly Bar[], formingLast = true): number {
-    const repaired = this.get(tf).load(bars, formingLast);
-    this.stats.repairedBars += repaired;
-    return repaired;
+  /** Replace a timeframe's bars. Live bars newer than the history survive (see BarSeries.load). Returns bars loaded. */
+  setHistory(tf: TimeframeId, bars: readonly Bar[], formingLast = true, now = NaN): number {
+    const s = this.get(tf);
+    const r = s.load(bars, formingLast, now);
+    this.stats.repairedBars += r.repaired;
+    // A correction is only meaningful while the bar on screen still differs from what the live ticks built.
+    const fixes = this.corrections.get(tf);
+    if (fixes) {
+      for (const [t, live] of fixes) {
+        const i = s.indexOf(t);
+        if (i < 0 || (s.o[i] === live[0] && s.h[i] === live[1] && s.l[i] === live[2] && s.c[i] === live[3])) fixes.delete(t);
+      }
+    }
+    return s.length;
   }
 
   prependHistory(tf: TimeframeId, bars: readonly Bar[]): number {

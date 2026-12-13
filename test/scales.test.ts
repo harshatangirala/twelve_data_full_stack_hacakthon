@@ -58,7 +58,8 @@ test('price ticks are inside the range and evenly spaced', () => {
 
 function series(closes: number[]): BarSeries {
   const s = new BarSeries(60_000);
-  const b: Bar[] = closes.map((c, i) => ({ time: i * 60_000, open: i ? closes[i - 1] : c, high: Math.max(c, i ? closes[i - 1] : c), low: Math.min(c, i ? closes[i - 1] : c), close: c }));
+  const T0 = Date.UTC(2026, 11, 13);
+  const b: Bar[] = closes.map((c, i) => ({ time: T0 + i * 60_000, open: i ? closes[i - 1] : c, high: Math.max(c, i ? closes[i - 1] : c), low: Math.min(c, i ? closes[i - 1] : c), close: c }));
   s.load(b, false);
   return s;
 }

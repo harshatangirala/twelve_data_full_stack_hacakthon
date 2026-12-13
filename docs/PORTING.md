@@ -4,8 +4,8 @@ The brief asks the core to move to Flutter without a rewrite of its logic. Here 
 
 ## Two routes
 
-1. **Today, no port:** load `tickframe.iife.js` in a WebView (`webview_flutter`) and drive it through a JavaScript channel (`setHistory`, `pushTick`, `destroy`). `embed.html` is that page. This costs nothing, but you pay for a WebView.
-2. **Native:** port `src/core` to Dart (about 2,600 lines of plain TypeScript with no DOM, no timers and no globals, enforced by `tsconfig.core.json`), and write the two thin host layers below.
+1. **Today, no port:** load `tickframe.iife.js` in a WebView (`webview_flutter`) and drive it through a JavaScript channel (`setHistory`, `pushTick`, `destroy`). `embed.html` is the kind of page it would load; the channel itself (a few lines mapping messages to those calls) is not built in this repo, and we have not run it in a WebView. This costs nothing, but you pay for a WebView.
+2. **Native:** port `src/core` to Dart (about 2,900 lines of plain TypeScript with no DOM, no timers and no globals, enforced by `tsconfig.core.json`), and write the two thin host layers below.
 
 ## Layer map
 
@@ -34,7 +34,9 @@ The brief asks the core to move to Flutter without a rewrite of its logic. Here 
 
 - The update rules and their tests (the strongest guarantee that both ports behave the same).
 - The display-list command set, so screenshots of both renderers can be compared command by command.
-- The public API names: `setHistory`, `prependHistory`, `pushTick`, `applyBackfill`, `setTimeframe`, `destroy` → `dispose`.
+- The public API names: `setHistory`, `prependHistory`, `pushTick`, `applyBackfill`, `setTimeframe`, `describe`, `destroy` → `dispose`.
+
+Nothing here has been ported yet: this is the plan and the reasons it should be mechanical, not a demonstrated port. Text metrics, pixel snapping, gesture parity and event timing need comparison tests against the TypeScript build.
 
 ## What a port must not do
 

@@ -1,45 +1,61 @@
 # Live demo run-of-show (about 5 minutes, no slides)
 
-Before you start: the server is running, the public URL is open in one tab, and `harness.html` is open in a second tab. Use BTC/USD on 1m (crypto streams on weekends). Keep the side panel open.
+## Before the call (T−15 min)
 
-## 0:00 Open with the claim (15 s)
-"Tickframe is a charting engine we wrote from scratch: 22 KB gzip, zero dependencies. Its job is to stay correct when the feed is not. Everything you see is live Twelve Data, and the API key never leaves our server."
+1. **Two chart tabs**, both BTC/USD 1m, desktop size.
+   - **Tab A (main):** the public URL. Keep Auto-heal **on**.
+   - **Tab B (gap view):** the public URL again. Untick **Auto-heal**, click **Drop 2½ min**, and do nothing else in this tab. About 3 minutes later prices resume and a seam "1 missing" or "2 missing" appears. Hover it once to check the times. Leave this tab alone until 2:20. (If the browser throttles background tabs, put the two windows side by side.)
+2. **Tab C:** `harness.html?n=60` (let it finish once: PASS). **Tab D:** `embed.html`.
+3. **Fallback tab:** `http://localhost:8787/` already open. Laptop plugged in, sleep off.
+4. In Tab A, glance at Data integrity and Activity so you know the starting numbers. Do not promise exact counts on stage: real prices, real repeats and real timing move them.
 
-## 0:15 The basics, fast (45 s)
-- Drag to pan, scroll to zoom: the zoom stays under the cursor. Drag the price axis to scale it; double-click to reset.
-- Press 1–7, or click 1m → 1h → 5m: **the moment in the centre stays in the centre** (context-preserving switch).
-- Pan far left: older history pages in, and the screen does not jump.
-- Point at the badge: "LIVE · 0.4s", plus the bar-close countdown under the price label.
+## 0:00 Open with the claim (20 s)
+"Tickframe is a charting engine we wrote from scratch: about 25 KB gzip, no dependencies, no framework. Its job is to stay correct when the feed is not. Everything here is live Twelve Data through our own proxy; the API key never leaves the server."
 
-## 1:00 Wow 1: Bar X-ray (45 s)
-Switch to **5m** and hover a big candle.
-"A candle hides whether the high or the low came first, and that decides whether your stop or your target hit. TradingView only answers it inside its strategy tester. Here it's on hover: the path inside the bar from 1-minute data, *High first ▲ at +01:00, low at +03:00*."
+## 0:20 The basics, fast (40 s), Tab A
+- Drag left into history, then wheel-zoom: "the bar under the cursor stays put." Press **End** to return to live.
+- Click **1h**, then **5m**: "the moment in the middle stays in the middle."
+- Point at the badge ("LIVE · 0.4s") and the countdown under the price tag. Click the **clock**: the axis switches to UTC, the provider's clock. Click again for local.
+- Click **Candles** → **Hollow**: "two facts per candle: colour is close against the previous close, fill is close against the open." Click on to Line and back to Candles.
 
-## 1:45 Wow 2: Instant Measure (40 s)
-Click **Measure** and drag across a move.
-"Not just the % change. The max drawdown you would have sat through, the run-up, the annualized realized volatility, and an efficiency ratio that tells a trend from chop."
+## 1:00 Workflow 1: what a move cost to hold (40 s)
+**Measure**, drag across a continuous move.
+"Change, plus what the bars *prove* you sat through: drawdown and run-up are lower bounds, because inside one bar we only know open, then high and low, then close. Realized volatility, and an efficiency ratio that tells a trend from chop. In TradingView the range tool gives change and bars; the risk needs a script."
 
-## 2:25 Wow 3: Break the feed on purpose (90 s)
-Chaos lab, in this order:
-1. **Duplicate burst.** "Duplicates dropped" climbs and the candles do not change. *"About half of Twelve Data's frames repeat an earlier one exactly anyway; we measured 89 of 168."*
-2. **Kill socket.** The badge turns amber, "reconnecting · attempt 1", then LIVE again. A toast says the outage was backfilled from REST; the Reconnects counter is 1.
-3. **Out-of-order.** Five frames are held until the minute closes, then delivered reversed. "Out-of-order" and "Late merged" go up. *"Every bar keeps its first and last tick time, so arrival order cannot change the OHLC. We shuffle ticks 300 times in a test to prove it."*
-4. **Drop 2½ min** (start it at 0:00 with **Auto-heal unticked**, so it has finished by now). When prices resume, a seam appears with "N missing"; hover it for the explanation. *"We never draw a flat bar for data we didn't receive."* Then tick **Auto-heal**: the gap is fetched from REST and the restored bars get a small provenance mark.
+## 1:40 Bar X-ray (30 s), still on 5m
+Hover a completed candle that has a long wick.
+"Read from Twelve Data's one-minute bars: here the high was in 15:50 and the low in 15:54, so high first. When both extremes fall in the same minute the card says *order unknown* instead of guessing." Say only what the card says.
 
-## 3:55 Settlement (20 s)
-Point at "Bars settled / Live bars corrected", then hover a bar with a small amber dot above it: the X-ray card ends with `SETTLED  C 48,201.30→48,203.10`. "Live candles are provisional, because the stream is sampled. Once a minute we replace closed bars with Twelve Data's official aggregate, and we show you exactly where the live candle was wrong."
+## 2:10 Agents (10 s)
+Click **Copy view for AI**: "The chart describes itself as JSON for an assistant or a test: summaries and caveats, never the raw series. It's `chart.describe()`."
 
-## 4:15 Engineering proof (35 s)
-- Switch to the `harness.html` tab and press **Run again**: "60 mount, feed, drag, zoom, resize, switch-timeframe, destroy cycles. It wraps the browser's own addEventListener, timers, animation frames and ResizeObserver: zero survive."
-- `embed.html`: "One script tag, about 20 lines, the same API. It works in a WebView too."
-- "The core compiles with no DOM types at all, so it ports to Flutter as a CustomPainter. The mapping is in docs/PORTING.md."
+## 2:20 Workflow 2: can I trust this candle? (60 s), switch to Tab B
+- Point at the seam: "These minutes never reached us. We don't draw a flat bar; we show the hole with its times."
+- Tick **Auto-heal**: "Now we ask Twelve Data for the official bars." When they arrive, the seam goes and the restored bars get a thin mark at the bottom; Activity shows "Gap healed". If the provider has not published them yet, say so: "it retries for a minute, and if the bars never come the gap stays."
+- Point at an **amber dot** if one is visible (hover: `SETTLED H a→b`): "every minute we replace closed live candles with the official bar, and show where the live one was wrong."
 
-## 4:50 Close (10 s)
-"Focused, not broad: no drawing-tool zoo, no indicator catalogue. Everything we tried and rejected is in docs/DECISIONS.md."
+## 3:20 Break it on purpose (40 s), back to Tab A, 1m
+- **Duplicate burst**: "Duplicates dropped" climbs; candles unchanged.
+- **Out-of-order**: five frames held until the minute closes, then delivered reversed. Talk while it runs; afterwards "Out-of-order merged" shows them.
+- **Kill socket**: the badge shows reconnecting, then LIVE; Activity logs the reconnect and the outage backfill. Claim a restored bar only if Activity says one was restored.
+
+## 4:00 Engineering proof (40 s)
+- Tab C, **Run again**: "60 mount-to-destroy cycles, half of them destroyed mid long-press. It wraps the browser's own listeners, timers, animation frames and observers: zero tracked resources left, and the host element is empty."
+- Tab D: "One script tag, same API, nothing on window."
+- "The core compiles with no DOM types; 56 tests run it headless in Node. A Flutter port reimplements the 230-line Canvas interpreter: the mapping is in docs/PORTING.md."
+
+## 4:40 Close (20 s)
+"We picked two workflows and built them on a solid core instead of a widget catalogue. Footprints and volume candles need data this feed doesn't have, so we left them out rather than fake them. An independent review found real bugs two hours before the freeze; DECISIONS.md lists what we fixed, what we didn't, and why."
+
+## If something fails
+- **Public URL down, PC online:** share `http://localhost:8787/` on screen; tell the organisers the tunnel dropped.
+- **Provider quiet:** the badge says "quiet Ns". Show history, Measure, X-ray, the harness and the embed; explain the badge.
+- **Gap never heals in Tab B:** show the pending state; that is the honest-gap behaviour.
 
 ## Likely questions, one-line answers
-- **Why Canvas, not SVG or WebGL?** SVG means a DOM node per bar and raw data in the DOM. WebGL is not the bottleneck: 0.6 ms per tick and frame with 50k bars, and text is painful in it. Canvas 2D also maps 1:1 to Flutter's Canvas.
-- **How do you handle out-of-order?** Rules R1–R8 in the README: order-independent merge, in-place insert into gaps, stale outside the window, authoritative history wins.
-- **What if Twelve Data never publishes the missing bar?** It retries at 4, 10, 20, 40 and 60 s, then leaves the gap visible and says so. We never guess.
-- **Can you protect data client-side?** No, and we say so. Anything drawn can be copied. We keep the key server-side, cap and rate-limit requests, and keep raw series out of globals and the DOM. Real protection is entitlements, signed URLs and watermarking on the server.
-- **Memory over a long session?** `maxBars` caps each timeframe (default 50k), the tick tape holds 100k ticks, the dedupe window is 4,096 events, and the view stays anchored when old bars are trimmed.
+- **Why Canvas, not SVG or WebGL?** SVG needs DOM nodes or giant paths for dense series; our frame build is 1–2 ms of CPU at 50k–150k bars, so the GPU isn't our bottleneck, and text is painful in WebGL. Canvas 2D is also closest to Flutter's Canvas.
+- **How do you handle out-of-order?** By event time: each bar keeps its first and last tick time, late ticks insert in place, authoritative bars ignore ticks. Ties: first arrival keeps the open, last takes the close.
+- **A repeated price inside the same minute stamp?** Without a provider id it's indistinguishable from a replay, so we drop it; the close can lag by one price until settlement replaces the bar within a minute. It's in the README.
+- **What if Twelve Data never publishes the missing bar?** It retries at 4, 10, 20, 40 and 60 s, then leaves the gap visible and says so.
+- **Can you protect data client-side?** No, and we say so. Key server-side, budgets and caps, no raw series in globals or the DOM; real protection is entitlements, signed URLs and watermarking on the server.
+- **Memory over a long session?** `maxBars` caps each timeframe on every ingestion path (default 50k), the tick tape holds 100k prices, the dedupe window 4,096 keys.

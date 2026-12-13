@@ -4,12 +4,10 @@ import type { IndicatorSpec } from './indicators.ts';
 import { TIME_AXIS_H, type ChartModel } from './model.ts';
 import { SRC_BACKFILL } from './bar-series.ts';
 import { visibleRange } from './time-scale.ts';
-import { autoRange, inferPrecision, priceTicks, withMargins, yToPrice, type PriceRange } from './price-scale.ts';
+import { autoRange, inferPrecision, priceTicks, stepDecimals, withMargins, yToPrice, type PriceRange } from './price-scale.ts';
 import { timeLabels, type TimeLabel } from './time-axis.ts';
-import { bucketStart } from './timeframe.ts';
+import { bucketStart, isMissingInterval } from './timeframe.ts';
 import { formatClock, formatDuration, formatFullTime, formatHM, formatPct, formatPrice, formatSigned, formatVolume } from './format.ts';
-
-const SESSION_BREAK_MS = 2 * 3_600_000;
 
 export interface GapMark {
   x: number;
@@ -32,6 +30,8 @@ export interface View {
   rightIndex: number;
   range: PriceRange;
   precision: number;
+  /** Decimals for axis labels: at least the price precision, more when the tick step needs them. */
+  axisPrecision: number;
   ticks: number[];
   labels: TimeLabel[];
   volMax: number;
@@ -53,13 +53,6 @@ function seriesHasVolume(m: ChartModel): boolean {
   const s = m.series;
   for (let i = Math.max(0, s.length - 300); i < s.length; i++) if (s.v[i] > 0) return true;
   return false;
-}
-
-/** A missing interval is a gap shorter than a session break (longer gaps are market closures). */
-function isFeedGap(diff: number, tf: number): boolean {
-  if (diff <= tf) return false;
-  if (tf >= 86_400_000) return diff > 4 * 86_400_000;
-  return diff < SESSION_BREAK_MS || diff <= 2 * tf;
 }
 
 export function computeView(m: ChartModel, measure: Measure): View {
@@ -100,7 +93,10 @@ export function computeView(m: ChartModel, measure: Measure): View {
     p = pass(m.axisW);
   }
   m.lastRange = p.range;
-  const { ticks } = priceTicks(p.range, plotH);
+  const { ticks, step } = priceTicks(p.range, plotH);
+  // Auto precision grows until adjacent labels differ (flat or tight FX ranges); a fixed precision is respected and
+  // repeated labels are thinned when drawn.
+  const axisPrecision = m.opts.pricePrecision === 'auto' ? Math.max(precision, Math.min(10, stepDecimals(step))) : precision;
   const labels = p.from <= p.to ? timeLabels(s, p.from, p.to, m.ts.spacing, m.opts.timeZone) : [];
 
   let volMax = 0;
@@ -118,6 +114,7 @@ export function computeView(m: ChartModel, measure: Measure): View {
     rightIndex: m.ts.rightIndex,
     range: p.range,
     precision,
+    axisPrecision,
     ticks,
     labels,
     volMax,
@@ -129,7 +126,7 @@ export function computeView(m: ChartModel, measure: Measure): View {
   if (m.opts.gapMarkers) {
     for (let i = Math.max(1, p.from); i <= p.to; i++) {
       const diff = s.t[i] - s.t[i - 1];
-      if (isFeedGap(diff, s.tf)) {
+      if (isMissingInterval(diff, s.tf, m.opts.continuous)) {
         v.gaps.push({ x: (xOf(v, i - 1) + xOf(v, i)) / 2, index: i, missing: Math.round(diff / s.tf) - 1, from: s.t[i - 1] + s.tf, to: s.t[i] - s.tf });
       }
     }
@@ -188,7 +185,8 @@ export function buildMain(m: ChartModel, v: View): Cmd[] {
     const fixes = m.inst.corrections.get(m.tf);
     if (fixes && fixes.size) {
       for (let i = v.from; i <= v.to; i++) {
-        if (fixes.has(s.t[i])) out.push({ k: 'circle', x: xOf(v, i), y: yOf(v, s.h[i]) - 7, r: Math.min(2.5, Math.max(1.5, v.spacing * 0.25)), color: th.warn });
+        const live = fixes.get(s.t[i]);
+        if (live && (live[0] !== s.o[i] || live[1] !== s.h[i] || live[2] !== s.l[i] || live[3] !== s.c[i])) out.push({ k: 'circle', x: xOf(v, i), y: yOf(v, s.h[i]) - 7, r: Math.min(2.5, Math.max(1.5, v.spacing * 0.25)), color: th.warn });
       }
     }
 
@@ -205,11 +203,15 @@ export function buildMain(m: ChartModel, v: View): Cmd[] {
   out.push({ k: 'rect', x: priceAxis.x, y: priceAxis.y, w: priceAxis.w, h: priceAxis.h + timeAxis.h, color: th.background });
   const n = s.length;
   const lastY = n ? yOf(v, s.c[n - 1]) : NaN;
+  let prevLabel = '';
   for (const p of v.ticks) {
     const y = yOf(v, p);
     if (y < 8 || y > plot.h - 8) continue;
     if (y > lastY - 14 && y < lastY + 30) continue; // room for the last-price tag and the bar-close countdown under it
-    out.push({ k: 'text', x: priceAxis.x + 9, y, text: formatPrice(p, v.precision), color: th.text, size: 11, mono: true, baseline: 'middle' });
+    const text = formatPrice(p, v.axisPrecision);
+    if (text === prevLabel) continue;
+    prevLabel = text;
+    out.push({ k: 'text', x: priceAxis.x + 9, y, text, color: th.text, size: 11, mono: true, baseline: 'middle' });
   }
   out.push({ k: 'segs', data: [priceAxis.x, 0, priceAxis.x, plot.h, 0, plot.h, v.width, plot.h], color: th.axisLine, width: 1 });
 
@@ -236,11 +238,15 @@ export function buildMain(m: ChartModel, v: View): Cmd[] {
 function buildCandles(out: Cmd[], m: ChartModel, v: View): void {
   const s = m.series;
   const th = m.theme;
+  const hollow = m.opts.chartType === 'hollow';
   const upB: number[] = [];
   const dnB: number[] = [];
   const upW: number[] = [];
   const dnW: number[] = [];
+  // Hollow mode: outlined bodies are drawn as four edges, batched with the wicks of the same colour.
   const dpr = v.dpr;
+  // Colour rule: candles compare close with open; hollow compares close with the previous close.
+  const rising = (i: number): boolean => (hollow ? s.c[i] >= (i > 0 ? s.c[i - 1] : s.o[i]) : s.c[i] >= s.o[i]);
   if (v.spacing >= 2.5) {
     // Odd body width in device pixels so the 1px wick sits exactly in the middle.
     let bw = Math.max(1, Math.floor(v.spacing * dpr * 0.72));
@@ -251,13 +257,24 @@ function buildCandles(out: Cmd[], m: ChartModel, v: View): void {
       const cx = Math.round(xOf(v, i) * dpr);
       const o = s.o[i];
       const c = s.c[i];
-      const up = c >= o;
+      const up = rising(i);
       const yo = yOf(v, o);
       const yc = yOf(v, c);
       const top = Math.min(yo, yc);
       const h = Math.max(1 / dpr, Math.abs(yc - yo));
-      (up ? upW : dnW).push(cx / dpr, yOf(v, s.h[i]), cx / dpr, yOf(v, s.l[i]));
-      (up ? upB : dnB).push((cx - half) / dpr, top, bw / dpr, h);
+      const x = cx / dpr;
+      const wicks = up ? upW : dnW;
+      if (hollow && c >= o && bw >= 3) {
+        // Hollow body: outline only, and the wick stops at the body so the inside stays empty.
+        const x0 = (cx - half) / dpr;
+        const x1 = (cx + half) / dpr;
+        const bot = top + h;
+        wicks.push(x, yOf(v, s.h[i]), x, top, x, bot, x, yOf(v, s.l[i]));
+        wicks.push(x0, top, x1, top, x0, bot, x1, bot, x0, top, x0, bot, x1, top, x1, bot);
+      } else {
+        wicks.push(x, yOf(v, s.h[i]), x, yOf(v, s.l[i]));
+        (up ? upB : dnB).push((cx - half) / dpr, top, bw / dpr, h);
+      }
     }
   } else {
     // Level of detail: more than one bar per device column -> one high-low stroke per column.
@@ -266,10 +283,11 @@ function buildCandles(out: Cmd[], m: ChartModel, v: View): void {
     let lo = 0;
     let op = 0;
     let cl = 0;
+    let ref = 0;
     const flush = (): void => {
       if (Number.isNaN(col)) return;
       const x = (col + 0.5) / dpr;
-      (cl >= op ? upW : dnW).push(x, yOf(v, hi), x, yOf(v, lo));
+      (cl >= (hollow ? ref : op) ? upW : dnW).push(x, yOf(v, hi), x, yOf(v, lo));
     };
     for (let i = v.from; i <= v.to; i++) {
       const cx = Math.floor(xOf(v, i) * dpr);
@@ -279,6 +297,7 @@ function buildCandles(out: Cmd[], m: ChartModel, v: View): void {
         hi = s.h[i];
         lo = s.l[i];
         op = s.o[i];
+        ref = i > 0 ? s.c[i - 1] : s.o[i];
       } else {
         if (s.h[i] > hi) hi = s.h[i];
         if (s.l[i] < lo) lo = s.l[i];
@@ -376,7 +395,7 @@ export function buildOverlay(m: ChartModel, v: View, now: number, measure: Measu
     out.push({ k: 'segs', data: segs, color: th.crosshair, width: 1, dash: [4, 4] });
     if (inPlotY) {
       out.push({
-        k: 'text', x: v.priceAxis.x + 5, y: ch.y, text: formatPrice(yToPrice(ch.y, v.range, plot.y, plot.h), v.precision),
+        k: 'text', x: v.priceAxis.x + 5, y: ch.y, text: formatPrice(yToPrice(ch.y, v.range, plot.y, plot.h), v.axisPrecision),
         color: th.labelText, size: 11, mono: true, baseline: 'middle', bg: th.labelBg, padX: 4, padY: 3, radius: 3,
       });
     }
@@ -486,44 +505,55 @@ function placeCard(v: View, ax: number, ay: number, w: number, h: number): Rect 
   return { x, y, w, h };
 }
 
-/** BAR X-RAY: the price path inside one candle, and which extreme came first. */
+/**
+ * BAR X-RAY: the path inside one candle and what it can prove. The order of the extremes is stated only when the
+ * evidence settles it (complete one-minute bars in different minutes, or a complete sample of received prices);
+ * otherwise the card says "order unknown" and why.
+ */
 function buildXray(out: Cmd[], m: ChartModel, v: View, i: number, ax: number, ay: number, measure: Measure): void {
   const th = m.theme;
   const s = m.series;
   if (v.plot.w < 360 || v.plot.h < 220) return;
   const path = m.intrabar(i);
   const live = m.inst.corrections.get(m.tf)?.get(s.t[i]);
-  const w = 248;
-  const h = (path ? 150 : 64) + (live ? 20 : 0);
+  const names = ['O', 'H', 'L', 'C'];
+  const official = [s.o[i], s.h[i], s.l[i], s.c[i]];
+  const diffs: string[] = [];
+  if (live) {
+    for (let k = 0; k < 4 && diffs.length < 2; k++) {
+      if (live[k] !== official[k]) diffs.push(`${names[k]} ${formatPrice(live[k], v.precision)}→${formatPrice(official[k], v.precision)}`);
+    }
+  }
+  const w = 264;
+  const h = (path ? 152 : 64) + (diffs.length ? 20 : 0);
   const r = placeCard(v, ax, ay, w, h);
   card(out, m, r);
   const tz = m.opts.timeZone;
   const title = `BAR X-RAY  ·  ${formatHM(s.t[i], tz)} → ${formatHM(s.t[i] + s.tf, tz)}`;
   out.push({ k: 'text', x: r.x + 10, y: r.y + 14, text: title, color: th.text, size: 10, weight: 700, baseline: 'middle' });
-  if (live) {
+  if (diffs.length) {
     // Settlement: the live candle vs the provider's official aggregate for the same bar.
-    const names = ['O', 'H', 'L', 'C'];
-    const official = [s.o[i], s.h[i], s.l[i], s.c[i]];
-    const diffs: string[] = [];
-    for (let k = 0; k < 4 && diffs.length < 2; k++) {
-      if (live[k] !== official[k]) diffs.push(`${names[k]} ${formatPrice(live[k], v.precision)}→${formatPrice(official[k], v.precision)}`);
-    }
     out.push({ k: 'text', x: r.x + 10, y: r.y + h - 12, text: `SETTLED  ${diffs.join('  ')}`, color: th.warn, size: 10, weight: 600, mono: true, baseline: 'middle' });
   }
   if (!path) {
-    out.push({ k: 'text', x: r.x + 10, y: r.y + 34, text: 'No intrabar data for this history bar.', color: th.textStrong, size: 11, baseline: 'middle' });
-    out.push({ k: 'text', x: r.x + 10, y: r.y + 50, text: 'Ticks are recorded live from chart open.', color: th.textMuted, size: 10, baseline: 'middle' });
+    out.push({ k: 'text', x: r.x + 10, y: r.y + 34, text: 'No intrabar data for this bar.', color: th.textStrong, size: 11, baseline: 'middle' });
+    out.push({ k: 'text', x: r.x + 10, y: r.y + 50, text: m.tf === '1m' ? 'Prices are recorded live from chart open.' : 'One-minute bars or live prices are needed.', color: th.textMuted, size: 10, baseline: 'middle' });
     return;
   }
   const { times, prices, t0, t1 } = path;
-  let hiI = 0;
-  let loI = 0;
-  for (let k = 1; k < prices.length; k++) {
-    if (prices[k] > prices[hiI]) hiI = k;
-    if (prices[k] < prices[loI]) loI = k;
+  let hi = s.h[i];
+  let lo = s.l[i];
+  for (let k = 0; k < prices.length; k++) {
+    if (prices[k] > hi) hi = prices[k];
+    if (prices[k] < lo) lo = prices[k];
   }
-  const hi = Math.max(prices[hiI], s.h[i]);
-  const lo = Math.min(prices[loI], s.l[i]);
+  const mins = path.minutes;
+  if (mins) {
+    for (let k = 0; k < mins.h.length; k++) {
+      if (mins.h[k] > hi) hi = mins.h[k];
+      if (mins.l[k] < lo) lo = mins.l[k];
+    }
+  }
   const gx = r.x + 10;
   const gw = w - 20;
   const gy = r.y + 26;
@@ -533,26 +563,51 @@ function buildXray(out: Cmd[], m: ChartModel, v: View, i: number, ax: number, ay
   out.push({ k: 'rect', x: gx, y: gy, w: gw, h: gh, color: th.accentFill, radius: 3 });
   const openY = py(s.o[i]);
   out.push({ k: 'segs', data: [gx, openY, gx + gw, openY], color: th.textMuted, width: 1, dash: [2, 3] });
+  let hx: number;
+  let lx: number;
+  if (mins) {
+    // One wick per minute (its high-low), the line joins the open and each minute's close.
+    const step = gw / Math.max(1, Math.round((t1 - t0) / 60_000));
+    const wicks: number[] = [];
+    for (let k = 0; k < mins.t.length; k++) {
+      const x = px(mins.t[k]) + step / 2;
+      wicks.push(x, py(mins.h[k]), x, py(mins.l[k]));
+    }
+    out.push({ k: 'segs', data: wicks, color: th.textMuted, width: Math.max(1, Math.min(4, step * 0.35)) });
+    hx = px(path.highAt) + step / 2;
+    lx = px(path.lowAt) + step / 2;
+  } else {
+    hx = px(path.highAt);
+    lx = px(path.lowAt);
+  }
   const pts: number[] = [];
   for (let k = 0; k < times.length; k++) pts.push(px(times[k]), py(prices[k]));
   out.push({ k: 'poly', data: pts, color: th.accent, width: 1.5 });
-  const hx = px(times[hiI]);
-  const lx = px(times[loI]);
-  out.push({ k: 'circle', x: hx, y: py(prices[hiI]), r: 3.5, color: th.up });
-  out.push({ k: 'circle', x: lx, y: py(prices[loI]), r: 3.5, color: th.down });
-  const highFirst = times[hiI] <= times[loI];
-  const lead = highFirst ? `High first ▲` : `Low first ▼`;
-  const d1 = formatClock(times[hiI] - t0);
-  const d2 = formatClock(times[loI] - t0);
+  out.push({ k: 'circle', x: hx, y: py(path.high), r: 3.5, color: th.up });
+  out.push({ k: 'circle', x: lx, y: py(path.low), r: 3.5, color: th.down });
+
   const y1 = gy + gh + 16;
-  spans(out, measure, r.x + 10, y1, [
-    { text: lead, color: highFirst ? th.up : th.down, weight: 700 },
-    { text: `   H +${d1}  ·  L +${d2}`, color: th.text, mono: true },
-  ], 11);
-  const src = path.source === 'ticks' ? `${times.length} ticks` : `${times.length - 1} × 1m closes`;
-  const coverage = times[0] - t0 > (t1 - t0) * 0.05 && path.source === 'ticks' ? `  ·  partial from +${formatClock(times[0] - t0)}` : '';
-  out.push({ k: 'text', x: r.x + 10, y: y1 + 17, text: `Range ${formatPct((hi - lo) / lo)}  ·  ${src}${coverage}`, color: th.textMuted, size: 10, baseline: 'middle' });
-  out.push({ k: 'text', x: r.x + 10, y: y1 + 33, text: 'Which extreme hit first decides stop vs target.', color: th.textMuted, size: 10, baseline: 'middle' });
+  const where = (t: Time): string => (mins ? formatHM(t, tz) : `+${formatClock(t - t0)}`);
+  if (path.order === 'unknown') {
+    spans(out, measure, r.x + 10, y1, [
+      { text: 'Order unknown', color: th.textStrong, weight: 700 },
+      { text: `   ${path.reason}`, color: th.textMuted },
+    ], 11);
+  } else {
+    const highFirst = path.order === 'high-first';
+    spans(out, measure, r.x + 10, y1, [
+      { text: highFirst ? 'High first ▲' : 'Low first ▼', color: highFirst ? th.up : th.down, weight: 700 },
+      { text: mins ? `   H in ${where(path.highAt)} · L in ${where(path.lowAt)}` : `   ${path.reason}`, color: th.text, mono: !!mins },
+    ], 11);
+  }
+  const src = mins
+    ? `${path.samples} × 1m bars${path.complete ? ' (complete)' : ' (partial)'}`
+    : `${path.samples} live prices sampled${path.complete ? '' : ' (partial)'}`;
+  out.push({ k: 'text', x: r.x + 10, y: y1 + 17, text: `Range ${formatPct((s.h[i] - s.l[i]) / s.l[i])}  ·  ${src}`, color: th.textMuted, size: 10, baseline: 'middle' });
+  const note = mins
+    ? 'Provider minute bars: order across minutes is exact.'
+    : 'Sampled about once a second: a trade between samples is not seen.';
+  out.push({ k: 'text', x: r.x + 10, y: y1 + 33, text: note, color: th.textMuted, size: 10, baseline: 'middle' });
 }
 
 function buildGapTip(out: Cmd[], m: ChartModel, v: View, g: GapMark, ax: number, ay: number): void {
@@ -609,9 +664,9 @@ function buildMeasure(out: Cmd[], hits: HitRegion[], m: ChartModel, v: View, mea
   };
   row('Span', `${st.bars} bars · ${formatDuration(st.durationMs)} · ${formatHM(st.from, tz)}→${formatHM(st.to, tz)}`);
   row('High / Low', `${formatPrice(st.high, prec)} / ${formatPrice(st.low, prec)}`);
-  row('Max drawdown · run-up', `${formatPct(st.maxDrawdownPct)} · ${formatPct(st.maxRunUpPct)}`, th.textStrong);
+  row('Drawdown · run-up (at least)', `${formatPct(st.maxDrawdownPct)} · ${formatPct(st.maxRunUpPct)}`, th.textStrong);
   row('Trend efficiency', `${st.efficiency.toFixed(2)}  ${st.efficiency >= 0.6 ? 'trend' : st.efficiency <= 0.25 ? 'chop' : 'mixed'}`);
-  if (Number.isFinite(st.realizedVolPct)) row('Realized vol (ann.)', formatPct(st.realizedVolPct, 1).replace('+', ''));
+  if (Number.isFinite(st.realizedVolPct)) row('Realized vol (ann., 24/7)', formatPct(st.realizedVolPct, 1).replace('+', ''));
   row('Up / down bars', `${st.upBars} / ${st.downBars}${st.volume > 0 ? ` · vol ${formatVolume(st.volume)}` : ''}`);
 }
 

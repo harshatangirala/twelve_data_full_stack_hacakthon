@@ -2,8 +2,8 @@ import type { Bar, Tick, Time, TimeframeId } from './types.ts';
 import { Instrument, type IntegrityStats, type TickStatus } from './instrument.ts';
 import type { BarSeries } from './bar-series.ts';
 import { SRC_LIVE } from './bar-series.ts';
-import { bucketStart, isTimeframe, tfMs } from './timeframe.ts';
-import { clampView, fitAll, panBy, toRealtime, xToIndex, zoomAt, indexToX, type TimeScaleState } from './time-scale.ts';
+import { bucketStart, isMissingInterval, isTimeframe, tfMs } from './timeframe.ts';
+import { clampView, fitAll, panBy, toRealtime, visibleRange, xToIndex, zoomAt, indexToX, type TimeScaleState } from './time-scale.ts';
 import type { PriceRange } from './price-scale.ts';
 import { computeIndicator, type IndicatorSpec, type IndicatorType } from './indicators.ts';
 import { rangeStats, type RangeStats } from './range-stats.ts';
@@ -34,6 +34,8 @@ export type ChartEvents = {
   gap: { symbol: string; timeframe: TimeframeId; from: Time; to: Time; missing: number };
   measure: RangeStats | null;
   timeframe: { timeframe: TimeframeId };
+  /** Measure mode switched on or off (toolbar button, M key or API), so a host's button can stay in sync. */
+  mode: { measure: boolean };
 };
 
 export interface ChartOptions {
@@ -43,7 +45,13 @@ export interface ChartOptions {
   timeZone?: TimeZoneMode;
   /** Decimal places, or 'auto' to infer from the data. */
   pricePrecision?: number | 'auto';
-  chartType?: 'candles' | 'line';
+  /**
+   * candles: filled bodies, colour = close vs open.
+   * hollow: colour = close vs the previous close (did price rise since the last bar?), body hollow when close >= open
+   * (buyers won the bar), filled when close < open. Two facts per candle instead of one, at no extra width.
+   * line: closes only.
+   */
+  chartType?: 'candles' | 'hollow' | 'line';
   barSpacing?: number;
   /** Empty bars kept to the right of the latest bar while following live data. */
   rightOffset?: number;
@@ -58,6 +66,8 @@ export interface ChartOptions {
   maxBars?: number;
   /** Short provenance label shown in the legend, e.g. "Twelve Data". */
   sourceLabel?: string;
+  /** The market trades around the clock (crypto): every absent interval is a gap, none is a session break. */
+  continuous?: boolean;
 }
 
 export interface ResolvedOptions {
@@ -66,7 +76,7 @@ export interface ResolvedOptions {
   theme: 'dark' | 'light' | Partial<Theme>;
   timeZone: TimeZoneMode;
   pricePrecision: number | 'auto';
-  chartType: 'candles' | 'line';
+  chartType: 'candles' | 'hollow' | 'line';
   barSpacing: number;
   rightOffset: number;
   volume: boolean;
@@ -76,6 +86,7 @@ export interface ResolvedOptions {
   historyChunk: number;
   maxBars: number;
   sourceLabel: string;
+  continuous: boolean;
 }
 
 export function resolveOptions(o: ChartOptions, prev?: ResolvedOptions): ResolvedOptions {
@@ -95,6 +106,7 @@ export function resolveOptions(o: ChartOptions, prev?: ResolvedOptions): Resolve
     historyChunk: 500,
     maxBars: 50_000,
     sourceLabel: '',
+    continuous: false,
   };
   const r: ResolvedOptions = { ...base };
   for (const [k, v] of Object.entries(o)) if (v !== undefined) (r as unknown as Record<string, unknown>)[k] = v;
@@ -121,9 +133,47 @@ export interface MeasureState {
 export interface IntrabarPath {
   t0: Time;
   t1: Time;
+  /** Line through the bar: sampled prices, or the open followed by each minute's close. */
   times: Float64Array;
   prices: Float64Array;
   source: 'ticks' | '1m bars';
+  /** One-minute bars only: each minute's start, high and low (drawn as small wicks). */
+  minutes?: { t: Float64Array; h: Float64Array; l: Float64Array };
+  /** The source covers the whole bar and its extremes equal the bar's own high and low. */
+  complete: boolean;
+  /**
+   * Which extreme came first, only when the evidence settles it: complete one-minute bars with the high and the low
+   * in different minutes, or a complete sample of received prices. Otherwise 'unknown', with the reason.
+   */
+  order: 'high-first' | 'low-first' | 'unknown';
+  reason: string;
+  /** Where the high and the low sit: the minute start (1m bars) or the sample time (ticks). */
+  highAt: Time;
+  lowAt: Time;
+  /** Highest and lowest value in the source (equal to the bar's own when complete). */
+  high: number;
+  low: number;
+  samples: number;
+}
+
+/**
+ * What the chart shows, as plain JSON: for an AI agent, a test harness or a screen reader. Summaries of the visible
+ * window, never the raw series (a few bars at most). Times are epoch ms plus ISO strings in UTC.
+ */
+export interface ChartDescription {
+  symbol: string;
+  timeframe: TimeframeId;
+  chartType: string;
+  view: { from: string; to: string; bars: number; following: boolean } | null;
+  last: { time: string; open: number; high: number; low: number; close: number; changePct: number; forming: boolean } | null;
+  visible: { changePct: number; high: number; low: number; maxDrawdownPct: number; maxRunUpPct: number; efficiency: number } | null;
+  selection: { from: string; to: string; bars: number; changePct: number; maxDrawdownPct: number; maxRunUpPct: number; efficiency: number; realizedVolPct: number | null } | null;
+  hover: { time: string; open: number; high: number; low: number; close: number; xray: { order: string; reason: string; source: string } | null; settledFrom: number[] | null } | null;
+  indicators: Array<{ type: string; period: number; value: number | null }>;
+  feed: { state: FeedState; secondsSinceLastPrice: number | null; message: string | null };
+  integrity: { gapsOnScreen: number; gapsDetected: number; barsHealed: number; barsSettled: number; liveBarsCorrected: number; duplicatesDropped: number; outOfOrder: number; reconnects: number };
+  /** Plain-language facts worth knowing before reading the numbers. */
+  notes: string[];
 }
 
 /**
@@ -194,6 +244,11 @@ export class ChartModel {
     this.theme = resolveTheme(this.opts.theme);
     if (o.symbol !== undefined && o.symbol !== prevSymbol) this.setSymbol(o.symbol);
     if (o.timeframe !== undefined && this.opts.timeframe !== prevTf) this.setTimeframe(this.opts.timeframe);
+    if (o.barSpacing !== undefined) {
+      this.ts.spacing = this.opts.barSpacing;
+      if (this.ts.following) toRealtime(this.ts, this.series.length, this.opts.rightOffset);
+      clampView(this.ts, this.plotW, this.series.length);
+    }
     this.invalidate();
   }
 
@@ -203,6 +258,7 @@ export class ChartModel {
     this.dpr = dpr > 0 ? dpr : 1;
     // Right-anchored: the latest bars stay put while the plot grows or shrinks on the left.
     clampView(this.ts, this.plotW, this.series.length);
+    this.updateCrosshairIndex();
     this.invalidate();
   }
 
@@ -219,21 +275,36 @@ export class ChartModel {
     this.loadingOlder = false;
     this.pendingCenter = NaN;
     this.resetInteraction();
+    // A new instrument has its own price level: a manual scale from the previous one would show an empty plot.
+    this.priceAuto = true;
+    this.manualRange = null;
+    this.lastRange = null;
+    this.axisW = MIN_AXIS_W;
     toRealtime(this.ts, 0, this.opts.rightOffset);
     this.invalidate();
   }
 
-  setHistory(bars: readonly Bar[], tf: TimeframeId = this.tf, formingLast = true): void {
-    this.inst.setHistory(tf, bars, formingLast);
+  /**
+   * Replace a timeframe's bars. Live bars newer than the history are kept. An empty answer for the active timeframe
+   * is treated like a failure (backed off), so a source with no data is not asked again every frame.
+   */
+  setHistory(bars: readonly Bar[], tf: TimeframeId = this.tf, formingLast = true, now = NaN): void {
+    const n = this.inst.setHistory(tf, bars, formingLast, now);
     if (tf === this.tf) {
-      this.historyFailures = 0;
-      this.historyRetryAt = 0;
       this.loading = false;
       this.loadingOlder = false;
       this.requested.clear();
       this.axisW = MIN_AXIS_W;
+      if (n === 0) {
+        this.historyFailures++;
+        this.historyRetryAt = (Number.isFinite(now) ? now : 0) + Math.min(30_000, 1000 * 2 ** (this.historyFailures - 1));
+      } else {
+        this.historyFailures = 0;
+        this.historyRetryAt = 0;
+      }
       this.restoreCenter();
     }
+    this.enforceMemoryCap();
     this.invalidate();
   }
 
@@ -247,6 +318,7 @@ export class ChartModel {
       this.loadingOlder = false;
       if (k > 0) this.shiftIndices(0, k);
     }
+    this.enforceMemoryCap();
     this.invalidate();
     return k;
   }
@@ -255,6 +327,7 @@ export class ChartModel {
   applyBackfill(bars: readonly Bar[], tf: TimeframeId, now: Time, fillMissing = true): { healed: number; settled: number; corrected: number } {
     const r = this.inst.mergeBackfill(tf, bars, now, fillMissing);
     if (tf === this.tf) for (const idx of r.inserted) this.shiftIndices(idx, 1);
+    this.enforceMemoryCap();
     this.invalidate();
     return { healed: r.inserted.length, settled: r.settled, corrected: r.corrected };
   }
@@ -289,6 +362,7 @@ export class ChartModel {
 
   /** Bar-level update (for feeds that stream bars instead of ticks). Authoritative for that bar. */
   pushBar(bar: Bar, tf: TimeframeId = this.tf): void {
+    if (!bar || ![bar.time, bar.open, bar.high, bar.low, bar.close].every(Number.isFinite)) return;
     const s = this.inst.get(tf);
     const following = this.ts.following;
     const r = s.upsert(bucketStart(bar.time, s.tf), bar.open, Math.max(bar.high, bar.open, bar.close), Math.min(bar.low, bar.open, bar.close), bar.close, bar.volume ?? 0, SRC_LIVE, bar.time, bar.time + s.tf - 1);
@@ -300,6 +374,7 @@ export class ChartModel {
     this.invalidate();
   }
 
+  /** Hard cap on every ingestion path (ticks, bars, history, paging, backfill). Paging stops at the cap. */
   private enforceMemoryCap(): void {
     for (const [tf, s] of this.inst.series) {
       const extra = s.length - this.opts.maxBars;
@@ -374,7 +449,7 @@ export class ChartModel {
       }
       return;
     }
-    if (s.exhausted || this.loadingOlder || this.loading) return;
+    if (s.exhausted || this.loadingOlder || this.loading || s.length >= this.opts.maxBars) return;
     const leftIndex = xToIndex(this.ts, this.plotW, 0);
     if (leftIndex > Math.min(60, this.opts.historyChunk * 0.2)) return;
     const key = `${this.tf}:${s.t[0]}`;
@@ -483,7 +558,15 @@ export class ChartModel {
   }
 
   private updateCrosshairIndex(): void {
-    if (this.crosshair) this.crosshair.index = this.indexAtX(this.crosshair.x);
+    if (this.crosshair && this.series.length) this.crosshair.index = this.indexAtX(this.crosshair.x);
+  }
+
+  setMeasureMode(on: boolean): void {
+    if (this.measureMode === on) return;
+    this.measureMode = on;
+    if (!on) this.clearMeasure();
+    this.events.emit('mode', { measure: on });
+    this.invalidate(DIRTY_OVERLAY);
   }
 
   clearCrosshair(): void {
@@ -573,40 +656,143 @@ export class ChartModel {
     this.inst.stats.reconnects++;
   }
 
-  /** Finest data available inside bar i: raw ticks if we saw them, else 1-minute closes. */
+  /**
+   * What we know about the path inside bar i, and how sure we can be.
+   * Preference: complete one-minute bars (provider aggregates, every minute present) > prices received live >
+   * partial one-minute bars. The order of the extremes is only claimed when the evidence settles it.
+   */
   intrabar(i: number): IntrabarPath | null {
     const s = this.series;
     if (i < 0 || i >= s.length) return null;
     const t0 = s.t[i];
     const t1 = t0 + s.tf;
-    const tape = this.inst.tape.range(t0, t1);
-    if (tape.t.length >= 2) return { t0, t1, times: tape.t, prices: tape.p, source: 'ticks' };
+    const near = (a: number, b: number): boolean => Math.abs(a - b) <= Math.abs(b) * 1e-9;
+    let minutes: IntrabarPath | null = null;
     if (this.tf !== '1m') {
       const base = this.inst.series.get('1m');
       if (base && base.length) {
         const a = base.lowerBound(t0);
         const b = base.lowerBound(t1);
-        if (b - a >= 2) {
-          const times = new Float64Array(b - a + 1);
-          const prices = new Float64Array(b - a + 1);
+        const k = b - a;
+        if (k >= 2) {
+          const times = new Float64Array(k + 1);
+          const prices = new Float64Array(k + 1);
+          const mt = new Float64Array(k);
+          const mh = new Float64Array(k);
+          const ml = new Float64Array(k);
           times[0] = base.t[a];
           prices[0] = base.o[a];
-          for (let j = a; j < b; j++) {
-            times[j - a + 1] = base.t[j] + base.tf;
-            prices[j - a + 1] = base.c[j];
+          let hj = 0;
+          let lj = 0;
+          for (let j = 0; j < k; j++) {
+            const q = a + j;
+            times[j + 1] = base.t[q] + base.tf;
+            prices[j + 1] = base.c[q];
+            mt[j] = base.t[q];
+            mh[j] = base.h[q];
+            ml[j] = base.l[q];
+            if (mh[j] > mh[hj]) hj = j;
+            if (ml[j] < ml[lj]) lj = j;
           }
-          return { t0, t1, times, prices, source: '1m bars' };
+          const full = k === Math.round(s.tf / base.tf);
+          const matches = near(mh[hj], s.h[i]) && near(ml[lj], s.l[i]);
+          const complete = full && matches;
+          let order: IntrabarPath['order'] = 'unknown';
+          let reason: string;
+          if (!full) reason = `${k} of ${Math.round(s.tf / base.tf)} minutes loaded`;
+          else if (!matches) reason = 'minute bars disagree with this bar';
+          else if (hj === lj) reason = 'high and low in the same minute';
+          else {
+            order = hj < lj ? 'high-first' : 'low-first';
+            reason = 'from one-minute bars';
+          }
+          minutes = { t0, t1, times, prices, source: '1m bars', minutes: { t: mt, h: mh, l: ml }, complete, order, reason, highAt: mt[hj], lowAt: mt[lj], high: mh[hj], low: ml[lj], samples: k };
+          if (complete) return minutes;
         }
       }
     }
-    return null;
+    const tape = this.inst.tape.range(t0, t1);
+    const m = tape.t.length;
+    if (m >= 2) {
+      let hk = 0;
+      let lk = 0;
+      for (let k = 1; k < m; k++) {
+        if (tape.p[k] > tape.p[hk]) hk = k;
+        if (tape.p[k] < tape.p[lk]) lk = k;
+      }
+      const covers = tape.t[0] - t0 <= s.tf * 0.05;
+      const matches = near(tape.p[hk], s.h[i]) && near(tape.p[lk], s.l[i]);
+      const complete = covers && matches;
+      let order: IntrabarPath['order'] = 'unknown';
+      let reason: string;
+      if (!covers) reason = 'chart opened inside this bar';
+      else if (!matches) reason = 'bar extremes not in the received prices';
+      else if (hk === lk) reason = 'flat';
+      else {
+        order = hk < lk ? 'high-first' : 'low-first';
+        reason = 'in the order prices arrived';
+      }
+      return { t0, t1, times: tape.t, prices: tape.p, source: 'ticks', complete, order, reason, highAt: tape.t[hk], lowAt: tape.t[lk], high: tape.p[hk], low: tape.p[lk], samples: m };
+    }
+    return minutes;
   }
 
+  /** Missing intervals inside the visible window, by the same rule the renderer uses for its seams. */
   integrity(): IntegrityStats & { gapsVisible: number } {
     const s = this.series;
     let gaps = 0;
-    for (let i = 1; i < s.length; i++) if (s.t[i] - s.t[i - 1] > s.tf) gaps++;
+    const vis = visibleRange(this.ts, this.plotW, s.length);
+    if (vis) for (let i = Math.max(1, vis[0]); i <= vis[1]; i++) if (isMissingInterval(s.t[i] - s.t[i - 1], s.tf, this.opts.continuous)) gaps++;
     return { ...this.inst.stats, gapsVisible: gaps };
+  }
+  /** A JSON-safe description of the current view (see ChartDescription). */
+  describe(now: number): ChartDescription {
+    const s = this.series;
+    const n = s.length;
+    const iso = (t: number): string => new Date(t).toISOString();
+    const r4 = (x: number): number => Math.round(x * 1e6) / 1e6;
+    const vis = n ? visibleRange(this.ts, this.plotW, n) : null;
+    const a = vis ? Math.max(0, Math.ceil(xToIndex(this.ts, this.plotW, 0))) : 0;
+    const b = vis ? Math.min(n - 1, Math.floor(this.ts.rightIndex)) : -1;
+    const st = this.inst.stats;
+    const g = this.integrity();
+    const vs = b >= a && n ? rangeStats(s, a, b) : null;
+    const ms = this.measureStats();
+    let hover: ChartDescription['hover'] = null;
+    if (this.crosshair && n) {
+      const i = Math.max(0, Math.min(n - 1, this.crosshair.index));
+      const p = this.intrabar(i);
+      const fix = this.inst.corrections.get(this.tf)?.get(s.t[i]);
+      hover = {
+        time: iso(s.t[i]), open: s.o[i], high: s.h[i], low: s.l[i], close: s.c[i],
+        xray: p ? { order: p.order, reason: p.reason, source: `${p.samples} ${p.source === 'ticks' ? 'live prices' : 'one-minute bars'}${p.complete ? '' : ' (partial)'}` } : null,
+        settledFrom: fix ? [...fix] : null,
+      };
+    }
+    const notes: string[] = [];
+    if (g.gapsVisible) notes.push(`${g.gapsVisible} missing interval${g.gapsVisible === 1 ? '' : 's'} on screen, shown as seams, not filled`);
+    if (n && s.src[n - 1] !== 0 && s.src[n - 1] !== 3) notes.push('the last bar is provisional: built from live prices until the provider publishes the official bar');
+    if (st.correctedBars) notes.push(`${st.correctedBars} live bar${st.correctedBars === 1 ? ' was' : 's were'} corrected by the official aggregate`);
+    if (!this.opts.continuous) notes.push('session market: absences longer than 2 hours are treated as closures, not gaps');
+    if (ms) notes.push('drawdown and run-up are lower bounds: inside one bar only open, then high/low, then close is known');
+    const age = st.lastTickAt ? (now - st.lastTickAt) / 1000 : null;
+    return {
+      symbol: this.inst.symbol,
+      timeframe: this.tf,
+      chartType: this.opts.chartType,
+      view: b >= a && n ? { from: iso(s.t[a]), to: iso(s.t[b] + s.tf), bars: b - a + 1, following: this.ts.following } : null,
+      last: n ? { time: iso(s.t[n - 1]), open: s.o[n - 1], high: s.h[n - 1], low: s.l[n - 1], close: s.c[n - 1], changePct: n > 1 ? r4((s.c[n - 1] - s.c[n - 2]) / s.c[n - 2]) : 0, forming: s.src[n - 1] === 1 || s.src[n - 1] === 2 } : null,
+      visible: vs ? { changePct: r4(vs.changePct), high: vs.high, low: vs.low, maxDrawdownPct: r4(vs.maxDrawdownPct), maxRunUpPct: r4(vs.maxRunUpPct), efficiency: r4(vs.efficiency) } : null,
+      selection: ms ? { from: iso(ms.from), to: iso(ms.to), bars: ms.bars, changePct: r4(ms.changePct), maxDrawdownPct: r4(ms.maxDrawdownPct), maxRunUpPct: r4(ms.maxRunUpPct), efficiency: r4(ms.efficiency), realizedVolPct: Number.isFinite(ms.realizedVolPct) ? r4(ms.realizedVolPct) : null } : null,
+      hover,
+      indicators: this.indicatorData().map(({ spec, data }) => ({ type: spec.type, period: spec.period, value: n && data[n - 1] === data[n - 1] ? Number(data[n - 1].toPrecision(10)) : null })),
+      feed: { state: this.feed.state, secondsSinceLastPrice: age === null ? null : Math.round(age * 10) / 10, message: this.feed.message ?? null },
+      integrity: {
+        gapsOnScreen: g.gapsVisible, gapsDetected: st.gapsDetected, barsHealed: st.backfilledBars, barsSettled: st.settledBars,
+        liveBarsCorrected: st.correctedBars, duplicatesDropped: st.duplicates, outOfOrder: st.outOfOrder, reconnects: st.reconnects,
+      },
+      notes,
+    };
   }
 
   dispose(): void {

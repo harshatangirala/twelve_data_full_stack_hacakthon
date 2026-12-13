@@ -27,12 +27,14 @@
         </label>
         <div class="seg" id="tfs" role="group" aria-label="Timeframe"></div>
         <div class="seg" role="group" aria-label="Tools">
-          <button id="type" title="Candles / line">Candles</button>
+          <button id="type" title="Chart type: candles → hollow candles → line">Candles</button>
           <button id="ema20" class="on" title="EMA 20">EMA 20</button>
           <button id="ema50" title="EMA 50">EMA 50</button>
           <button id="measure" title="Measure mode (M) — or Shift+drag">Measure</button>
         </div>
+        <button id="ai" class="ghost" title="Copy what the chart shows as JSON (chart.describe()) for an AI assistant or a test">Copy view for AI</button>
       </div>
+      <button id="clock" class="ghost clock" title="Chart time zone: click to switch between local time and UTC">--:--:--</button>
       <button id="panelToggle" class="ghost" aria-controls="panel" aria-expanded="true">Panel</button>
     </header>
 
@@ -43,21 +45,21 @@
         <div class="card help">
           <h3>Try this</h3>
           <ul>
-            <li><b>5m</b> or higher, <b>hover a candle</b> → Bar X-ray: the path inside it, high or low first</li>
-            <li><b>Measure</b> (or Shift+drag) across a move → drawdown, run-up, volatility, efficiency</li>
-            <li><b>Chaos lab</b> below → break the feed and watch Data integrity respond</li>
-            <li><b>Amber dot</b> over a bar → live candle corrected by settlement (hover it)</li>
+            <li><b>Measure</b> (or Shift+drag) across a move → return, proven drawdown/run-up, volatility, trend efficiency</li>
+            <li><b>5m</b> or higher, <b>hover a candle</b> → Bar X-ray: the path inside it, and which extreme came first when the minute bars prove it</li>
+            <li><b>Chaos lab</b> → break the feed; <b>Data integrity</b> and <b>Activity</b> show what the engine did</li>
+            <li><b>Amber dot</b> over a bar → the live candle differed from the official bar (hover for before → after)</li>
           </ul>
-          <p class="note">Drag pan · wheel/pinch zoom · drag axes to scale · double-click reset · End live · Home fit · keys 1–7 timeframe</p>
-          <p class="links"><a href="embed.html">Embed (one script tag)</a> · <a href="harness.html">Lifecycle harness</a> · <a href="https://github.com/harshatangirala/twelve_data_full_stack_hacakthon" target="_blank" rel="noopener">Source</a></p>
+          <p class="note">Drag pan · wheel/pinch zoom · drag axes to scale · double-click axis reset · End live · Home fit · keys 1–7 timeframe · M measure · phones: long-press to inspect</p>
+          <p class="links"><a href="embed.html">Embed (one script tag)</a> · <a href="harness.html?n=60">Lifecycle harness</a> · <a href="https://github.com/harshatangirala/twelve_data_full_stack_hacakthon" target="_blank" rel="noopener">Source</a></p>
         </div>
 
         <div class="card">
           <h3>Live feed</h3>
           <div class="kv"><span>Source</span><b id="fSource">Twelve Data via server proxy</b></div>
           <div class="kv"><span>Stream</span><b id="fState">—</b></div>
-          <div class="kv"><span>Ticks / min</span><b id="fRate">0</b></div>
-          <div class="kv"><span>Last tick</span><b id="fLast">—</b></div>
+          <div class="kv"><span>Price updates / min</span><b id="fRate">0</b></div>
+          <div class="kv"><span>Last price</span><b id="fLast">—</b></div>
           <p class="note">The API key lives in the server's .env. The browser only sees our own /ws and /api endpoints.</p>
         </div>
 
@@ -79,7 +81,12 @@
         </div>
 
         <div class="card">
-          <h3>Performance</h3>
+          <h3>Activity <small>repairs and incidents, newest first</small></h3>
+          <ol class="log" id="log"><li class="empty">Nothing yet: gaps, heals, settlements and reconnects appear here.</li></ol>
+        </div>
+
+        <div class="card">
+          <h3>Performance <small>this browser, JS time</small></h3>
           <div class="grid" id="perf"></div>
         </div>
 

@@ -20,8 +20,8 @@
 </head>
 <body>
 <h1>Lifecycle harness</h1>
-<p>Wraps <code>addEventListener</code>, <code>setInterval</code>, <code>requestAnimationFrame</code> and <code>ResizeObserver</code>, then mounts a chart, feeds it duplicates and out-of-order ticks, drags, zooms, resizes, switches timeframe and destroys it, many times over. A pass means nothing the chart created outlives <code>destroy()</code>. <a href="./">← back to the chart</a></p>
-<div class="row"><label>cycles <input id="n" type="number" value="50" min="1" max="1000" style="width:80px"></label><button id="run">Run again</button></div>
+<p>Wraps <code>addEventListener</code>, <code>setInterval</code>, <code>setTimeout</code>, <code>requestAnimationFrame</code> and <code>ResizeObserver</code>, then mounts a chart, feeds it duplicates and out-of-order ticks, drags, zooms, resizes, switches timeframe and destroys it (every other cycle in the middle of a touch long-press), many times over. A pass means none of those tracked resources outlives <code>destroy()</code> and the host element is empty right after it. Heap is shown for information only: garbage collection is up to the browser. The chart cannot clean up what its host created (sockets, host timers): the host stops those itself. <a href="./">← back to the chart</a></p>
+<div class="row"><label>cycles <input id="n" type="number" value="60" min="1" max="1000" style="width:80px"></label><button id="run">Run again</button></div>
 <div id="out">running…</div>
 <div id="host"></div>
 <script type="module" src="harness.js"></script>
