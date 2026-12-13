@@ -4,6 +4,8 @@ A real-time financial charting engine written from scratch in TypeScript: no cha
 
 **Live demo:** https://casey-minister-technology-butler.trycloudflare.com · **Lifecycle harness:** [https://casey-minister-technology-butler.trycloudflare.com/harness.html?n=60](https://casey-minister-technology-butler.trycloudflare.com/harness.html?n=60) · **Script-tag embed:** [https://casey-minister-technology-butler.trycloudflare.com/embed.html](https://casey-minister-technology-butler.trycloudflare.com/embed.html)
 
+**New here?** Read the [project guide (PDF)](docs/Tickframe_Project_Guide.pdf): the task, what was built, how each feature works.
+
 <sub>Served from the author's machine by `server/server.ts` through a Cloudflare quick tunnel (`RUN_PUBLIC.cmd`). A quick tunnel is a temporary address: if it is restarted the address changes. Run it locally with the quick start below.</sub>
 
 ![Tickframe: live BTC/USD 5m; the Bar X-ray card shows that bar's low came first, proved from five 1m bars](docs/img/tickframe.jpg)
