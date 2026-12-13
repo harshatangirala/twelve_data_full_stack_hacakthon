@@ -6,7 +6,7 @@ A real-time financial charting engine written from scratch in TypeScript: no cha
 
 <sub>Served from the author's machine by `server/server.ts` through a Cloudflare quick tunnel (`RUN_PUBLIC.cmd`). A quick tunnel is a temporary address: if it is restarted the address changes. Run it locally with the quick start below.</sub>
 
-![Tickframe: live BTC/USD 5m with Instant Measure, Bar X-ray, and the integrity panel](docs/img/tickframe.jpg)
+![Tickframe: live BTC/USD 5m; the Bar X-ray card shows that bar's low came first, proved from five 1m bars](docs/img/tickframe.jpg)
 
 | | |
 |---|---|
