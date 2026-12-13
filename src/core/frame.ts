@@ -407,15 +407,6 @@ export function buildOverlay(m: ChartModel, v: View, now: number, measure: Measu
 
   buildLegend(out, m, v, measure);
 
-  // The X-ray card would cover the measure card: inside a measured range the measure card wins.
-  const ms = m.measure ? m.measureStats() : null;
-  const insideMeasure = !!ms && !!ch && ch.index >= ms.fromIndex - 1 && ch.index <= ms.toIndex + 1;
-  if (ch && n && m.opts.xray && !m.measure?.dragging && !insideMeasure) {
-    const gap = v.gaps.find((g) => Math.abs(g.x - ch.x) <= 6);
-    if (gap) buildGapTip(out, m, v, gap, ch.x, ch.y);
-    else buildXray(out, m, v, Math.max(0, Math.min(n - 1, ch.index)), ch.x, ch.y, measure);
-  }
-
   // Bar-close countdown under the last price label.
   if (n) {
     const last = s.t[n - 1];
@@ -445,6 +436,15 @@ export function buildOverlay(m: ChartModel, v: View, now: number, measure: Measu
   } else if (m.loadingOlder) {
     out.push({ k: 'text', x: plot.x + 12, y: plot.y + plot.h / 2, text: '‹ loading older bars', color: th.textStrong, size: 11, baseline: 'middle', bg: th.panelBg, padX: 8, padY: 5, radius: 4 });
   }
+  // The X-ray card would cover the measure card: inside a measured range the measure card wins.
+  const ms = m.measure ? m.measureStats() : null;
+  const insideMeasure = !!ms && !!ch && ch.index >= ms.fromIndex - 1 && ch.index <= ms.toIndex + 1;
+  if (ch && n && m.opts.xray && !m.measure?.dragging && !insideMeasure) {
+    const gap = v.gaps.find((g) => Math.abs(g.x - ch.x) <= 6);
+    if (gap) buildGapTip(out, m, v, gap, ch.x, ch.y);
+    else buildXray(out, m, v, Math.max(0, Math.min(n - 1, ch.index)), ch.x, ch.y, measure);
+  }
+
   return { cmds: out, hits };
 }
 
@@ -498,10 +498,17 @@ function card(out: Cmd[], m: ChartModel, r: Rect): void {
 
 function placeCard(v: View, ax: number, ay: number, w: number, h: number): Rect {
   const { plot } = v;
+  // Never taller than the plot allows: short charts (phones, embeds) pull the card up under the legend.
+  const top = plot.y + Math.max(4, Math.min(70, plot.h - h - 4));
+  if (plot.w < 420) {
+    // Phones: centre it, and on the far side of the finger so it is not covered.
+    const y = ay < plot.y + plot.h / 2 ? plot.y + plot.h - h - 6 : top;
+    return { x: plot.x + Math.max(4, (plot.w - w) / 2), y: Math.max(plot.y + 4, y), w, h };
+  }
   let x = ax + 18;
   if (x + w > plot.x + plot.w - 8) x = ax - 18 - w;
   x = Math.max(plot.x + 8, x);
-  const y = Math.max(plot.y + 70, Math.min(plot.y + plot.h - h - 8, ay - h / 2));
+  const y = Math.max(top, Math.min(plot.y + plot.h - h - 8, ay - h / 2));
   return { x, y, w, h };
 }
 
@@ -513,7 +520,7 @@ function placeCard(v: View, ax: number, ay: number, w: number, h: number): Rect 
 function buildXray(out: Cmd[], m: ChartModel, v: View, i: number, ax: number, ay: number, measure: Measure): void {
   const th = m.theme;
   const s = m.series;
-  if (v.plot.w < 360 || v.plot.h < 220) return;
+  if (v.plot.w < 270 || v.plot.h < 190) return;
   const path = m.intrabar(i);
   const live = m.inst.corrections.get(m.tf)?.get(s.t[i]);
   const names = ['O', 'H', 'L', 'C'];
@@ -605,7 +612,9 @@ function buildXray(out: Cmd[], m: ChartModel, v: View, i: number, ax: number, ay
     : `${path.samples} live prices sampled${path.complete ? '' : ' (partial)'}`;
   out.push({ k: 'text', x: r.x + 10, y: y1 + 17, text: `Range ${formatPct((s.h[i] - s.l[i]) / s.l[i])}  ·  ${src}`, color: th.textMuted, size: 10, baseline: 'middle' });
   const note = mins
-    ? 'Provider minute bars: order across minutes is exact.'
+    ? path.complete
+      ? 'Provider minute bars: order across minutes is exact.'
+      : 'Partial evidence: the order is not claimed.'
     : 'Sampled about once a second: a trade between samples is not seen.';
   out.push({ k: 'text', x: r.x + 10, y: y1 + 33, text: note, color: th.textMuted, size: 10, baseline: 'middle' });
 }

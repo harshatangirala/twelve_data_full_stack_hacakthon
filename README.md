@@ -10,9 +10,9 @@ A real-time financial charting engine written from scratch in TypeScript: no cha
 
 | | |
 |---|---|
-| Library size | **24.8 KB** gzip, minified (full browser library), **17.9 KB** gzip (portable core only) |
+| Library size | **25.4 KB** gzip, minified (full browser library), **18.4 KB** gzip (portable core only) |
 | Runtime dependencies | **0** in the library (the demo server uses `ws`). Type declarations included (`dist/types`), checked from a consumer project under `bundler` and `node16` resolution |
-| Tests | **56** (`npm test`), including a 300-shuffle order-independence property test and one regression test per fixed review finding (`test/review.test.ts`) |
+| Tests | **67** (`npm test`), including a 300-shuffle order-independence property test and regression tests for issues found by two independent reviews (`test/review*.test.ts`) |
 | Lifecycle | `harness.html?n=60`: 60 mount → feed → drag → zoom → resize → switch timeframe → `destroy()` cycles, every other one destroyed in the middle of a touch long-press. **0** tracked listeners, intervals, timeouts, animation frames or observers left, and the host element is empty right after `destroy()`. Heap is shown but not asserted (garbage collection is the browser's call). |
 | Frame cost | Headless CPU time to ingest one tick and build both layers' draw commands (canvas painting is not included): **0.6 ms** with 50k bars loaded (165 drawn), **1.9 ms** with 150k loaded and fully zoomed out (about 3,000 in view, aggregated per pixel column). `node bench/frame.bench.ts`, Node 24. |
 
@@ -35,9 +35,9 @@ We checked TradingView's documentation for each claim (sources in [docs/RESEARCH
 | Workflow | What Tickframe does | What it takes in TradingView |
 |---|---|---|
 | **"Can I trust this candle?"** Feed integrity with provenance | A live status badge (LIVE, quiet Ns, reconnecting in Ns, rejected), gap seams with their exact times, a mark on every bar restored from REST, an amber dot on every live candle the official bar corrected (hover: `SETTLED H 87,001→87,010`), counters for duplicates, out-of-order, heals and corrections, and an Activity log. | We found no documented way to see which bars were missing, restored or corrected. |
-| **"What did this move cost to hold?"** Instant Measure | Drag once across bars: % change, the drawdown and run-up the bars *prove* (a lower bound, see rules), realized volatility, trend efficiency (Kaufman ER), up/down bars. | The Date & Price Range tools report change, %, bars, time and volume. Drawdown, volatility and efficiency need a Pine script. |
+| **"What did this move cost to hold?"** Instant Measure | Drag once across bars: % change, the drawdown and run-up the bars *prove* (a lower bound, see rules), realized volatility, trend efficiency (Kaufman ER), up/down bars. | The Date & Price Range tools report change, %, bars, time and volume, and volatility exists as a separate indicator. We found no single selection that also gives drawdown and trend efficiency. |
 
-A third, smaller one: **Bar X-ray**. Hover a candle on 5m or higher to see the path inside it from the provider's one-minute bars, and which extreme came first, stated only when the minute bars prove it (the high and the low fall in different minutes and every minute is present). Otherwise the card says "order unknown" and why. On 1m it shows the prices received live, labelled as a sample. TradingView exposes lower-timeframe data to Pine scripts (`request.security_lower_tf`) and to its strategy tester (Bar Magnifier); hovering a candle does not show it.
+A third, smaller one: **Bar X-ray**. Hover a candle on 5m or higher to see the path inside it from the provider's one-minute bars, and which extreme came first, stated only when the minute bars prove it (every minute present and official, the high and the low in different minutes). Otherwise the card says "order unknown" and why. On 1m it shows the prices received live, labelled as a sample. TradingView exposes lower-timeframe data to Pine scripts (`request.security_lower_tf`) and to its strategy tester (Bar Magnifier); hovering a candle does not show it.
 
 **For agents as well as people.** `chart.describe()` returns what is on screen as plain JSON: the visible window's change, range and proven drawdown, the selection, the hovered bar with its X-ray verdict, indicator values, integrity counters, the feed state and plain-language caveats. An AI assistant or a test reads the chart without scraping pixels, and never receives the raw series. The demo's **Copy view for AI** button puts it on the clipboard. Coding agents start at [AGENTS.md](AGENTS.md).
 
@@ -50,7 +50,7 @@ npm install
 cp .env.example .env        # put TWELVEDATA_API_KEY=... in it; the key never reaches the browser
 npm run build               # dist/ (library) and site/ (demo)
 node server/server.ts       # http://localhost:8787
-npm test                    # 56 tests
+npm test                    # 67 tests
 npm run typecheck           # also proves src/core compiles with NO DOM types
 ```
 
@@ -123,14 +123,16 @@ export function mountChart(el: HTMLElement, symbol = 'BTC/USD') {
 | `pushBar(bar)` | For feeds that stream bars instead of ticks. Non-finite bars are ignored. |
 | `applyBackfill(bars, {timeframe?, fillMissing?})` | Authoritative bars for an on-screen range: heals missing bars, settles closed ones. Returns `{healed, settled, corrected}`. |
 | `setTimeframe(tf)` / `setSymbol(sym)` | `1m 5m 15m 30m 1h 4h 1D`. The switch keeps the centred moment while it is in loaded history. A new symbol resets the price scale. |
-| `setFeedStatus(s)` / `noteReconnect()` / `historyFailed(before)` | The host reports transport state; the chart shows it. Failed or empty history is retried with backoff (1 s … 30 s). |
+| `setFeedStatus(s)` / `noteReconnect()` / `historyFailed(before, {timeframe?})` | The host reports transport state; the chart shows it. Failed or empty history is retried with backoff (1 s … 30 s). |
 | `addIndicator('ema'\|'sma', period)` / `removeIndicator(id)` | Overlays. |
 | `setMeasureMode(on)`, `getRangeStats(from, to)` | Measure tool; the same statistics headless for bars opening in `[from, to]` (`null` if none). |
 | `describe()` | What is on screen as JSON, for agents and tests (see above). |
-| `resize(w?, h?)`, `fitContent()`, `scrollToRealtime()`, `getVisibleRange()` | View control. A ResizeObserver handles the usual case. |
+| `resize(w?, h?)`, `fitContent()`, `scrollToRealtime()`, `resetView()`, `getVisibleRange()` | View control. A ResizeObserver handles the usual case. |
 | `getIntegrity()`, `getStats()`, `getBars(from?, to?, {timeframe?})` | Counters, frame timings, **copies** of bars. |
 | `on(event, fn)` → `unsubscribe` | `crosshair`, `viewport`, `requestHistory`, `gap`, `measure`, `timeframe`, `mode`. |
 | `destroy()` | Idempotent. Releases every listener, observer, timer and frame the chart created. Later mutations are ignored; reads return empty values. The host stops what it created itself (its socket, its timers), as in `mountChart` above. |
+
+**The demo app** is a phone-first shell: full-screen chart, five equal tabs (Chart, Guide, Live, Lab, Agent), a Refresh button that reloads bars and resets zoom, and automatic reconnect and backfill when a phone wakes. Desktop shows the same sections as tabs beside the chart.
 
 **Input:** drag to pan, wheel or pinch to zoom (anchored under the cursor or fingers once you have panned into history; while following live data the newest bar stays anchored so it never slides off), drag the price axis to scale it, drag the time axis to zoom, double-click an axis to reset. Long-press (touch) to inspect; Shift+drag or Measure mode to measure. Keys: ← → pan, + − zoom, Home (zoom out as far as 0.5 px per bar allows), End (back to live), Esc, M. Kinetic scrolling. On narrow plots (phones) the legend is compact and the X-ray card is not drawn.
 

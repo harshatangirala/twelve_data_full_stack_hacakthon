@@ -26,22 +26,34 @@ async function fetchBars(sym: string, timeframe: TimeframeId, count: number, bef
   return body.bars;
 }
 
+// Bumped on every instrument change. Work started for an older one is dropped, even after switching back.
+let gen = 0;
+const closedBefore = (timeframe: TimeframeId): number => Math.floor(Date.now() / TIMEFRAME_MS[timeframe]) * TIMEFRAME_MS[timeframe];
+
 // One-minute bars behind Bar X-ray. A failed or rate-limited fetch is retried (3s, 10s, 30s), never dropped silently.
-async function loadMinutes(sym: string, attempt = 0): Promise<void> {
+async function loadMinutes(sym: string, attempt = 0, g = gen): Promise<void> {
   try {
     const b = await fetchBars(sym, '1m', 5000);
-    if (sym === symbol) chart.setHistory(b, { timeframe: '1m' });
+    if (g !== gen) return;
+    const held = chart.getBars(-Infinity, Infinity, { timeframe: '1m' });
+    if (!held.length) chart.setHistory(b, { timeframe: '1m' });
+    else {
+      // Merge into what is already there: replacing it would move a panned 1m view and drop repaired minutes.
+      if (b.length && b[0].time < held[0].time) chart.prependHistory(b, { timeframe: '1m' });
+      chart.applyBackfill(b.filter((x) => x.time < closedBefore('1m')), { timeframe: '1m', fillMissing: autoHeal() });
+    }
   } catch (err) {
-    if (sym !== symbol) return;
-    if (attempt < 3) window.setTimeout(() => void loadMinutes(sym, attempt + 1), [3000, 10_000, 30_000][attempt]);
+    if (g !== gen) return;
+    if (attempt < 3) window.setTimeout(() => void loadMinutes(sym, attempt + 1, g), [3000, 10_000, 30_000][attempt]);
     else toast(`Minute bars for Bar X-ray unavailable: ${(err as Error).message}`);
   }
 }
 
 chart.on('requestHistory', async ({ symbol: sym, timeframe, before, count }) => {
+  const g = gen;
   try {
     const bars = await fetchBars(sym, timeframe, count, before);
-    if (sym !== symbol) return;
+    if (g !== gen) return;
     if (before === null) {
       chart.setHistory(bars, { timeframe });
       // Bar X-ray on higher timeframes reads the 1-minute path inside each bar.
@@ -51,7 +63,8 @@ chart.on('requestHistory', async ({ symbol: sym, timeframe, before, count }) => 
       if (added) toast(`Loaded ${added} older ${timeframe} bars`, false);
     }
   } catch (err) {
-    chart.historyFailed(before);
+    if (g !== gen) return;
+    chart.historyFailed(before, { timeframe });
     toast(`History failed: ${(err as Error).message}`);
   }
 });
@@ -82,18 +95,77 @@ const feed = new FeedClient({
   },
   onReconnect: ({ downtimeMs }) => {
     chart.noteReconnect();
-    const step = TIMEFRAME_MS[chart.getTimeframe()];
-    const since = Date.now() - downtimeMs - 2 * step;
-    if (!autoHeal()) {
-      unhealed.push({ sym: symbol, timeframe: chart.getTimeframe(), from: since, to: Date.now() });
-      toast(`Reconnected after ${(downtimeMs / 1000).toFixed(1)}s (auto-heal off: outage left visible)`);
-      return;
-    }
-    toast(`Reconnected after ${(downtimeMs / 1000).toFixed(1)}s — backfilling the outage from REST`);
-    void reconcile(symbol, 'reconnect', since);
+    const lost = Math.min(Date.now() - downtimeMs, awaySince || Infinity);
+    awaySince = 0;
+    recover(lost, `Reconnected after ${((Date.now() - lost) / 1000).toFixed(1)}s`);
   },
 });
 feed.start();
+
+// ------------------------------------------------------------------ recovery: reconnects and waking phones
+
+/** Fetch the closed bars we may have missed since `lostAt` (bucket-aligned, so nothing half-formed counts as healed). */
+function recover(lostAt: number, what: string): void {
+  const timeframe = chart.getTimeframe();
+  const step = TIMEFRAME_MS[timeframe];
+  const from = Math.floor(lostAt / step) * step - step;
+  const to = closedBefore(timeframe);
+  if (!autoHeal()) {
+    if (to > from) unhealed.push({ sym: symbol, timeframe, from, to });
+    toast(`${what} (auto-heal off: outage left visible)`);
+    return;
+  }
+  toast(`${what}: checking the bars against REST`);
+  void reconcile(symbol, 'reconnect', from);
+}
+
+// A phone that sleeps or switches apps freezes timers and sockets. On return: reconnect if silent, then backfill.
+let hiddenAt = 0;
+let awaySince = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    hiddenAt = Date.now();
+    return;
+  }
+  const since = hiddenAt;
+  hiddenAt = 0;
+  if (!since || Date.now() - since < 5000) return;
+  if (Date.now() - lastTickWall > 5000) {
+    awaySince = since;
+    feed.reconnectNow();
+  } else recover(since, `Back after ${Math.round((Date.now() - since) / 1000)}s`);
+});
+
+// ------------------------------------------------------------------ refresh: reload the bars, reset the view
+
+let refreshing = false;
+async function refresh(): Promise<void> {
+  if (refreshing) return;
+  refreshing = true;
+  $('refresh').classList.add('busy');
+  const sym = symbol;
+  const timeframe = chart.getTimeframe();
+  const g = gen;
+  chart.resetView();
+  if (Date.now() - lastTickWall > 5000) feed.reconnectNow();
+  try {
+    const bars = await fetchBars(sym, timeframe, 600);
+    if (g !== gen) return;
+    chart.setHistory(bars, { timeframe });
+    chart.resetView();
+    if (timeframe !== '1m') void loadMinutes(sym);
+    toast(`Refreshed: latest ${bars.length} × ${timeframe} bars, view reset`);
+  } catch (err) {
+    toast(`Refresh failed (view was reset): ${(err as Error).message}`);
+  } finally {
+    // A short cool-down protects the shared API quota from repeated taps.
+    window.setTimeout(() => {
+      refreshing = false;
+      $('refresh').classList.remove('busy');
+    }, 1500);
+  }
+}
+$('refresh').onclick = () => void refresh();
 
 // ------------------------------------------------------------------ reconciliation with the authoritative source
 // Live candles are provisional: they are built from whatever ticks reached us. Twelve Data's REST bars are the
@@ -110,15 +182,17 @@ const unhealed: Array<{ sym: string; timeframe: TimeframeId; from: number; to: n
  * Auto-heal is checked when the answer arrives, so unticking it stops holes from being filled on every path
  * (gap repair, reconnect backfill and settlement alike); existing bars are still settled.
  */
-async function reconcile(sym: string, reason: 'gap' | 'reconnect' | 'settle', since: number | null, expect?: { from: number; to: number }, attempt = 0, timeframe: TimeframeId = chart.getTimeframe()): Promise<void> {
-  if (sym !== symbol) return;
+async function reconcile(sym: string, reason: 'gap' | 'reconnect' | 'settle', since: number | null, expect?: { from: number; to: number }, attempt = 0, timeframe: TimeframeId = chart.getTimeframe(), g = gen): Promise<void> {
+  if (g !== gen || sym !== symbol) return;
   const active = timeframe === chart.getTimeframe();
   const step = TIMEFRAME_MS[timeframe];
   try {
     const bars = since === null ? await fetchBars(sym, timeframe, 6) : await fetchBars(sym, timeframe, 500, Date.now() + step, since - step);
-    if (sym !== symbol) return;
+    if (g !== gen) return;
     const fillMissing = autoHeal();
-    const r = chart.applyBackfill(bars, { timeframe, fillMissing });
+    // Outside settlement only closed bars go in: the forming one is being built from live prices, not "healed".
+    const usable = reason === 'settle' ? bars : bars.filter((b) => b.time < closedBefore(timeframe));
+    const r = chart.applyBackfill(usable, { timeframe, fillMissing });
     if (!active) {
       // background series (X-ray minutes): heal quietly
     } else if (reason === 'settle') {
@@ -139,7 +213,7 @@ async function reconcile(sym: string, reason: 'gap' | 'reconnect' | 'settle', si
     for (let t = expect.from; t < expect.to; t += step) if (!have.has(t)) missing++;
     if (missing > 0 && attempt < 5) {
       const delay = [4000, 10_000, 20_000, 40_000, 60_000][attempt];
-      window.setTimeout(() => void reconcile(sym, reason, since, expect, attempt + 1, timeframe), delay);
+      window.setTimeout(() => void reconcile(sym, reason, since, expect, attempt + 1, timeframe, g), delay);
     } else if (missing > 0 && active) {
       toast(`${missing} bar${missing === 1 ? '' : 's'} still missing upstream: left as a visible gap, not invented`);
     }
@@ -160,9 +234,10 @@ chart.on('gap', ({ symbol: sym, timeframe, from, to, missing }) => {
   if (pendingHeals.has(key)) return;
   pendingHeals.add(key);
   if (visible) toast(`Feed gap: ${what} missing — healing from REST…`);
+  const g = gen;
   window.setTimeout(() => {
     pendingHeals.delete(key);
-    void reconcile(sym, 'gap', from, { from, to }, 0, timeframe);
+    void reconcile(sym, 'gap', from, { from, to }, 0, timeframe, g);
   }, 1500);
 });
 
@@ -208,6 +283,7 @@ if (![...symSel.options].some((o) => o.value === symbol)) symSel.add(new Option(
 symSel.value = symbol;
 symSel.onchange = () => {
   symbol = symSel.value;
+  gen++;
   tickTimes.length = 0;
   unhealed.length = 0;
   pendingHeals.clear();
@@ -220,6 +296,8 @@ symSel.onchange = () => {
 
 function syncUrl(): void {
   const q = new URLSearchParams({ symbol, tf });
+  const tab = document.body.dataset.tab;
+  if (tab && tab !== 'chart') q.set('tab', tab);
   history.replaceState(null, '', `?${q}`);
 }
 
@@ -255,21 +333,20 @@ $('clock').onclick = () => {
 drawClock();
 
 // For agents: the chart describes itself as JSON. A human can paste it into any assistant; a test can assert on it.
-$('ai').onclick = async () => {
-  const d = chart.describe();
-  const text = `Tickframe chart view (from chart.describe(); times in UTC):\n${JSON.stringify(d, null, 2)}`;
+async function copyView(): Promise<void> {
   try {
+    const text = `Tickframe chart view (from chart.describe(); times in UTC):\n${JSON.stringify(chart.describe(), null, 2)}`;
     await navigator.clipboard.writeText(text);
-    $('ai').classList.add('done');
-    $('ai').textContent = 'Copied ✓';
-    window.setTimeout(() => {
-      $('ai').classList.remove('done');
-      $('ai').textContent = 'Copy view for AI';
-    }, 1600);
+    toast('Copied the chart view as JSON', false);
   } catch {
-    toast('Clipboard blocked by the browser: chart.describe() returns the same JSON', false);
+    toast('Clipboard blocked by the browser: the same JSON is in the Agent view', false);
   }
-};
+}
+$('ai').onclick = () => void copyView();
+$('ai2').onclick = () => void copyView();
+function renderAgent(): void {
+  $('agentJson').textContent = document.body.dataset.tab === 'agent' ? JSON.stringify(chart.describe(), null, 2) : '';
+}
 for (const [id, period] of [['ema20', 20], ['ema50', 50]] as const) {
   $(id).onclick = () => {
     if (indicators[id]) {
@@ -277,6 +354,7 @@ for (const [id, period] of [['ema20', 20], ['ema50', 50]] as const) {
       delete indicators[id];
     } else indicators[id] = chart.addIndicator('ema', period);
     $(id).classList.toggle('on', !!indicators[id]);
+    $(id).setAttribute('aria-pressed', String(!!indicators[id]));
   };
 }
 let measureOn = false;
@@ -285,15 +363,50 @@ $('measure').onclick = () => chart.setMeasureMode(!measureOn);
 chart.on('mode', ({ measure }) => {
   measureOn = measure;
   $('measure').classList.toggle('on', measure);
-  if (measure) toast('Measure: drag across bars (desktop: Shift+drag works any time)', false);
+  $('measure').setAttribute('aria-pressed', String(measure));
+  if (measure) toast('Measure: drag across bars (press Measure again to go back to panning)', false);
 });
+
+// ------------------------------------------------------------------ sections: tabs on desktop, bottom bar on phones
+
+const TABS = ['chart', 'guide', 'live', 'lab', 'agent'] as const;
+type Tab = (typeof TABS)[number];
+const narrow = window.matchMedia('(max-width: 860px), (max-width: 960px) and (max-height: 500px)');
+function setTab(tab: Tab): void {
+  document.body.dataset.tab = tab;
+  // Desktop always shows a section beside the chart, so "chart" there means the guide.
+  const view: Tab = tab === 'chart' ? 'guide' : tab;
+  const selected: Tab = tab === 'chart' && !narrow.matches ? 'guide' : tab;
+  for (const b of document.querySelectorAll<HTMLButtonElement>('button[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === selected));
+  for (const v of document.querySelectorAll<HTMLElement>('[data-view]')) v.hidden = v.dataset.view !== view;
+  renderAgent();
+  syncUrl();
+}
+for (const b of document.querySelectorAll<HTMLButtonElement>('button[data-tab]')) b.onclick = () => setTab(b.dataset.tab as Tab);
+narrow.addEventListener('change', () => setTab(document.body.dataset.tab as Tab));
+for (const b of document.querySelectorAll<HTMLButtonElement>('[data-go]')) {
+  b.onclick = () => {
+    const go = b.dataset.go;
+    if (go === 'lab' || go === 'agent') return setTab(go);
+    setTab('chart');
+    if (go === 'measure') chart.setMeasureMode(true);
+    if (go === 'xray') {
+      chart.setMeasureMode(false);
+      setTf('5m');
+      toast(narrow.matches ? 'Long-press a candle to look inside it' : 'Hover a candle to look inside it', false);
+    }
+  };
+}
+const startTab = params.get('tab') as Tab | null;
+setTab(startTab && TABS.includes(startTab) ? startTab : 'chart');
 $('panelToggle').onclick = () => {
   const l = document.querySelector('.layout')!;
   l.classList.toggle('nopanel');
   $('panelToggle').setAttribute('aria-expanded', String(!l.classList.contains('nopanel')));
 };
 window.addEventListener('keydown', (e) => {
-  if ((e.target as HTMLElement)?.tagName === 'SELECT') return;
+  if ((e.target as HTMLElement)?.tagName === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'r' || e.key === 'R') void refresh();
   const n = Number(e.key);
   if (n >= 1 && n <= TIMEFRAMES.length) setTf(TIMEFRAMES[n - 1]);
 });
@@ -327,6 +440,7 @@ function stat(label: string, value: string | number, hot = false): string {
   return `<div class="stat${hot ? ' hot' : ''}"><span>${label}</span><b>${value}</b></div>`;
 }
 let lastFrames = 0;
+let beat = 0;
 let lastFramesAt = Date.now();
 window.setInterval(() => {
   const now = Date.now();
@@ -337,7 +451,8 @@ window.setInterval(() => {
   const g = chart.getIntegrity();
   $('integrity').innerHTML =
     stat('Prices received', g.ticks) + stat('Applied to bars', g.applied) +
-    stat('Duplicates dropped', g.duplicates, g.duplicates > 0) + stat('Out-of-order merged', `${g.lateMerged} / ${g.outOfOrder}`, g.outOfOrder > 0) +
+    stat('Duplicates dropped', g.duplicates, g.duplicates > 0) + stat('Late prices', g.outOfOrder, g.outOfOrder > 0) +
+    stat('Late bar updates', g.lateMerged, g.lateMerged > 0) +
     stat('Gaps detected', g.gapsDetected, g.gapsDetected > 0) + stat('Gaps on screen', g.gapsVisible, g.gapsVisible > 0) +
     stat('Bars healed', g.backfilledBars, g.backfilledBars > 0) + stat('Bars settled', g.settledBars) +
     stat('Live bars corrected', g.correctedBars, g.correctedBars > 0) + stat('Reconnects', g.reconnects, g.reconnects > 0);
@@ -350,6 +465,7 @@ window.setInterval(() => {
     stat('Frame build + draw', `${p.avgFrameMs.toFixed(2)} ms`) + stat('Price → painted', `${p.tickToPaintMs.toFixed(1)} ms`) +
     stat('Bars drawn / loaded', `${p.visibleBars} / ${p.totalBars}`) + stat('Redraws / s', fps.toFixed(1)) +
     stat('JS heap', mem ? `${(mem.usedJSHeapSize / 1048576).toFixed(1)} MB` : 'n/a') + stat('Library', '≈25 KB gzip');
+  if (++beat % 4 === 0 && document.body.dataset.tab === 'agent') renderAgent();
   const c = chaos.controls.stats;
   $('cStats').textContent = `dup ${c.duplicated} · late ${c.delayed} · dropped ${c.dropped} · kills ${c.kills}`;
 }, 500);

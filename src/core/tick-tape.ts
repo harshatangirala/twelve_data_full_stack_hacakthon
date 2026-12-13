@@ -10,6 +10,8 @@ export class TickTape {
   private p: Float64Array;
   private n = 0;
   private readonly cap: number;
+  /** Times of prices that arrived out of order (bounded): their arrival order is not the order stored here. */
+  private lateTimes: number[] = [];
 
   constructor(capacity = 100_000) {
     this.cap = Math.max(16, capacity);
@@ -67,6 +69,8 @@ export class TickTape {
       this.n++;
       return;
     }
+    this.lateTimes.push(time);
+    if (this.lateTimes.length > 512) this.lateTimes.shift();
     const i = this.upperBound(time);
     this.t.copyWithin(i + 1, i, this.n);
     this.p.copyWithin(i + 1, i, this.n);
@@ -76,13 +80,14 @@ export class TickTape {
   }
 
   /** Copies of the ticks with from <= time < to, in time order. */
-  range(from: Time, to: Time): { t: Float64Array; p: Float64Array } {
+  range(from: Time, to: Time): { t: Float64Array; p: Float64Array; late: boolean } {
     const a = this.lowerBound(from);
     const b = this.lowerBound(to);
-    return { t: this.t.slice(a, b), p: this.p.slice(a, b) };
+    return { t: this.t.slice(a, b), p: this.p.slice(a, b), late: this.lateTimes.some((x) => x >= from && x < to) };
   }
 
   clear(): void {
     this.n = 0;
+    this.lateTimes = [];
   }
 }

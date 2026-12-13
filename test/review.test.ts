@@ -22,7 +22,7 @@ test('F01 X-ray reads the order of extremes from minute highs and lows, not clos
   const m = model('5m');
   m.setHistory([{ time: T0, open: 100, high: 120, low: 80, close: 101 }], '5m');
   const rows = [[100, 120, 99, 102], [102, 103, 100, 103], [103, 108, 80, 101], [101, 105, 100, 105], [105, 106, 100, 101]];
-  m.setHistory(rows.map(([o, h, l, c], k) => ({ time: T0 + k * M, open: o, high: h, low: l, close: c })), '1m');
+  m.setHistory(rows.map(([o, h, l, c], k) => ({ time: T0 + k * M, open: o, high: h, low: l, close: c })), '1m', false);
   const p = m.intrabar(0)!;
   assert.equal(p.source, '1m bars');
   assert.equal(p.complete, true);

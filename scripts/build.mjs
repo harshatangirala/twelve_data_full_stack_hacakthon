@@ -23,7 +23,7 @@ const builds = [
 
 function copyStatic() {
   for (const f of fs.readdirSync(r('demo'))) {
-    if (/\.(html|css|svg|png|ico)$/.test(f)) fs.copyFileSync(r('demo', f), r('site', f));
+    if (/\.(html|css|svg|png|ico|txt)$/.test(f)) fs.copyFileSync(r('demo', f), r('site', f));
   }
   for (const f of ['tickframe.iife.js', 'tickframe.esm.js']) if (fs.existsSync(r('dist', f))) fs.copyFileSync(r('dist', f), r('site/lib', f));
 }

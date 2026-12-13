@@ -56,7 +56,7 @@ export interface ChartApi {
   setFeedStatus(status: FeedStatus): void;
   /** Count a reconnect in the integrity statistics. */
   noteReconnect(): void;
-  historyFailed(before: Time | null): void;
+  historyFailed(before: Time | null, opts?: { timeframe?: TimeframeId }): void;
   addIndicator(type: IndicatorType, period: number, color?: string): string;
   removeIndicator(id: string): void;
   setMeasureMode(on: boolean): void;
@@ -64,6 +64,8 @@ export interface ChartApi {
   resize(width?: number, height?: number): void;
   fitContent(): void;
   scrollToRealtime(): void;
+  /** Live edge, default zoom, automatic price scale, no crosshair or selection. */
+  resetView(): void;
   getVisibleRange(): { from: Time; to: Time } | null;
   getRangeStats(from: Time, to: Time): RangeStats | null;
   getIntegrity(): IntegrityStats & { gapsVisible: number };
@@ -348,9 +350,9 @@ export function createChart(container: HTMLElement, options: CreateChartOptions 
     noteReconnect() {
       if (live()) model.noteReconnect();
     },
-    historyFailed(before) {
+    historyFailed(before, opts) {
       if (!live()) return;
-      model.historyFailed(before, Date.now());
+      model.historyFailed(before, Date.now(), opts?.timeframe ?? model.tf);
       schedule();
     },
     addIndicator(type, period, color) {
@@ -384,6 +386,11 @@ export function createChart(container: HTMLElement, options: CreateChartOptions 
     fitContent() {
       if (!live()) return;
       model.fitContent();
+      schedule();
+    },
+    resetView() {
+      if (!live()) return;
+      model.resetView();
       schedule();
     },
     scrollToRealtime() {

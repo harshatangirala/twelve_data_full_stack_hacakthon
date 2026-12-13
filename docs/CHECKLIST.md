@@ -6,8 +6,8 @@ Status: `[x]` done and demoable · `[~]` partial · `[ ]` not done. Each line na
 
 | # | | Requirement (brief wording) | Where | Proof |
 |---|---|---|---|---|
-| C1 | [x] | "Build a lean, flexible charting library from scratch. No Chart.js, no TradingView Lightweight Charts, no uPlot" | `src/` | `package.json`: zero runtime dependencies; 24.8 KB gzip (17.9 KB core) |
-| C2 | [x] | "No heavy frontend framework, no one-off script" | whole repo | Vanilla TS modules, 56 tests, benchmark |
+| C1 | [x] | "Build a lean, flexible charting library from scratch. No Chart.js, no TradingView Lightweight Charts, no uPlot" | `src/` | `package.json`: zero runtime dependencies; 25.4 KB gzip (18.4 KB core) |
+| C2 | [x] | "No heavy frontend framework, no one-off script" | whole repo | Vanilla TS modules, 67 tests, benchmark |
 | C3 | [x] | "Write the charting logic and rendering yourself. Canvas is a good fit" | `src/core`, `src/render` | Canvas 2D display-list interpreter |
 | C4 | [x] | "Framework-agnostic core... Skip React, Vue, Angular, and bloated build chains" | `scripts/build.mjs` | One esbuild script; Node runs the TS tests natively |
 | C5 | [x] | "Keep chart state, data and time-scale math, and rendering in separate layers" | `src/core` / `src/render` / `src/dom` | `tsconfig.core.json` compiles the core with no DOM lib |
@@ -25,7 +25,7 @@ Status: `[x]` done and demoable · `[~]` partial · `[ ]` not done. Each line na
 | M4 | [x] | "predictable handling of reconnects and out-of-order or duplicate updates" | Rules R1–R8, `FeedClient`, `StampSequencer` | Chaos lab: duplicate burst, out-of-order, kill socket |
 | M5 | [x] | "survive ... missing intervals" | Gap seams (one rule: `isMissingInterval`), `gap` event, REST heal with retries, settlement | Chaos lab: drop 2½ min; live heals of 1 and 2 bars observed |
 | M6 | [x] | "scales and candles stay consistent across zoom, pan, resize, and timeframe switches" | Context-preserving TF switch, right-anchored resize | Live demo; model tests |
-| M7 | [x] | "solid touch and mobile support" | Pointer events: pan, pinch, long-press inspect; compact legend (the X-ray card is desktop-only) | 390 px layout checked in emulation; no physical phone tested |
+| M7 | [x] | "solid touch and mobile support" | Pointer events: pan, pinch, long-press inspect; compact legend, X-ray card on phones, phone-first app shell with bottom tabs | 390 px and landscape checked with synthetic touch events |
 | M8 | [x] | "Does destroy() clean up every listener, loop, and timer?" | `Disposer` | `harness.html?n=60` PASS (listeners, intervals, timeouts, frames, observers, host emptied) |
 | M9 | [x] | "TypeScript, vanilla JS, embedded views" / "wire it into a test harness quickly" | ESM + IIFE builds, `.d.ts`, `describe()`, AGENTS.md | `embed.html`, `harness.html`, `demo/host-example.ts` (type-checked) |
 

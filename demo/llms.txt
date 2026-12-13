@@ -1,0 +1,26 @@
+# Tickframe: notes for AI agents using this page
+
+A from-scratch real-time charting engine streaming Twelve Data. Source and library docs:
+https://github.com/harshatangirala/twelve_data_full_stack_hacakthon (see AGENTS.md).
+
+## Read the chart without pixels
+Open `?tab=agent`. The element `#agentJson` (data-testid="agent-json") holds `chart.describe()` as JSON:
+symbol, timeframe, visible window, last bar, selection, hovered bar, feed state, integrity counters and
+plain-language `notes` with the caveats. It never contains the raw series. It refreshes every 2 seconds.
+
+## URL parameters
+- symbol: BTC/USD | ETH/USD | SOL/USD | EUR/USD | AAPL
+- tf: 1m 5m 15m 30m 1h 4h 1D
+- tab: chart | guide | live | lab | agent
+
+## Controls (all are buttons)
+- #refresh reload bars and reset zoom/pan/price scale (key R)
+- #tfs button[data-tf="5m"] timeframe (keys 1-7)
+- #type, #ema20, #ema50, #measure chart tools
+- button[data-chaos="dup|ooo|gap|kill"] inject a feed fault (affects only your own tab)
+- #autoHeal checkbox: restore missing bars from REST
+- #log activity list, newest first
+
+## Honesty rules the chart follows
+Missing bars are shown as gaps, never invented. The order of a candle's high and low is stated only when
+official minute bars or an in-order price sample settle it; otherwise it reads "order unknown" with the reason.

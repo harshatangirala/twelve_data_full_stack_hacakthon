@@ -1,7 +1,7 @@
 import type { Bar, Tick, Time, TimeframeId } from './types.ts';
 import { Instrument, type IntegrityStats, type TickStatus } from './instrument.ts';
 import type { BarSeries } from './bar-series.ts';
-import { SRC_LIVE } from './bar-series.ts';
+import { SRC_BACKFILL, SRC_HISTORY, SRC_LIVE } from './bar-series.ts';
 import { bucketStart, isMissingInterval, isTimeframe, tfMs } from './timeframe.ts';
 import { clampView, fitAll, panBy, toRealtime, visibleRange, xToIndex, zoomAt, indexToX, type TimeScaleState } from './time-scale.ts';
 import type { PriceRange } from './price-scale.ts';
@@ -258,6 +258,7 @@ export class ChartModel {
     this.dpr = dpr > 0 ? dpr : 1;
     // Right-anchored: the latest bars stay put while the plot grows or shrinks on the left.
     clampView(this.ts, this.plotW, this.series.length);
+    if (this.crosshair && (this.crosshair.x > this.plotW || this.crosshair.y > this.plotH)) this.clearCrosshair();
     this.updateCrosshairIndex();
     this.invalidate();
   }
@@ -289,6 +290,14 @@ export class ChartModel {
    * is treated like a failure (backed off), so a source with no data is not asked again every frame.
    */
   setHistory(bars: readonly Bar[], tf: TimeframeId = this.tf, formingLast = true, now = NaN): void {
+    // A reload of what is already on screen must not move a panned view or a selection: remember them by time.
+    let anchor: { t: number; off: number; a: number; b: number } | null = null;
+    if (tf === this.tf && this.series.length && Number.isNaN(this.pendingCenter)) {
+      const s = this.series;
+      const i = Math.max(0, Math.min(s.length - 1, Math.floor(this.ts.rightIndex)));
+      const m = this.measure;
+      anchor = { t: s.t[i], off: this.ts.following ? NaN : this.ts.rightIndex - i, a: m ? s.t[m.a] : NaN, b: m ? s.t[m.b] : NaN };
+    }
     const n = this.inst.setHistory(tf, bars, formingLast, now);
     if (tf === this.tf) {
       this.loading = false;
@@ -303,6 +312,17 @@ export class ChartModel {
         this.historyRetryAt = 0;
       }
       this.restoreCenter();
+      if (anchor && n) {
+        const s = this.series;
+        const at = (t: number): number => Math.min(s.length - 1, s.lowerBound(t));
+        if (!Number.isNaN(anchor.off)) {
+          this.ts.following = false;
+          this.ts.rightIndex = at(anchor.t) + anchor.off;
+          clampView(this.ts, this.plotW, s.length);
+        }
+        if (this.measure) this.measure = { a: at(anchor.a), b: at(anchor.b), dragging: this.measure.dragging };
+        this.updateCrosshairIndex();
+      }
     }
     this.enforceMemoryCap();
     this.invalidate();
@@ -340,7 +360,9 @@ export class ChartModel {
       return out.status;
     }
     for (const ch of out.changes) {
-      if (ch.kind === 'append' && ch.missing > 0) {
+      if (ch.kind === 'append' && ch.missing > 0 && !isMissingInterval((ch.missing + 1) * tfMs(ch.tf), tfMs(ch.tf), this.opts.continuous)) {
+        this.inst.stats.gapsDetected--; // a market closure, not a hole in the feed
+      } else if (ch.kind === 'append' && ch.missing > 0) {
         // Every loaded timeframe reports its own holes (the hidden 1m series feeds Bar X-ray on higher timeframes).
         const s = this.inst.get(ch.tf);
         if (s.length > 1) {
@@ -356,6 +378,8 @@ export class ChartModel {
       }
     }
     this.enforceMemoryCap();
+    // A stationary cursor points at whatever bar is now under it.
+    this.updateCrosshairIndex();
     this.invalidate();
     return out.status;
   }
@@ -461,15 +485,15 @@ export class ChartModel {
   }
 
   /** Host reports a failed history request so the spinner clears; the same page can be retried later. */
-  historyFailed(before: Time | null, now = 0): void {
+  historyFailed(before: Time | null, now = 0, tf: TimeframeId = this.tf): void {
+    // Release exactly the request that failed, even if another timeframe is on screen by now.
+    if (before !== null) this.requested.delete(`${tf}:${before}`);
+    if (tf !== this.tf) return;
     // Back off 1s, 2s, 4s ... 30s so a failing or rate-limited source is not hammered every frame.
     this.historyFailures++;
     this.historyRetryAt = now + Math.min(30_000, 1000 * 2 ** (this.historyFailures - 1));
     if (before === null) this.loading = false;
-    else {
-      this.loadingOlder = false;
-      this.requested.delete(`${this.tf}:${before}`);
-    }
+    else this.loadingOlder = false;
     this.invalidate(DIRTY_OVERLAY);
   }
 
@@ -505,6 +529,17 @@ export class ChartModel {
   fitContent(): void {
     fitAll(this.ts, this.plotW, this.series.length, this.opts.rightOffset);
     this.afterViewportChange();
+  }
+
+  /** Back to the default view: live edge, default zoom, automatic price scale, no crosshair or selection. */
+  resetView(): void {
+    this.ts.spacing = this.opts.barSpacing;
+    this.clearCrosshair();
+    this.clearMeasure();
+    this.priceAuto = true;
+    this.manualRange = null;
+    this.axisW = MIN_AXIS_W;
+    this.scrollToRealtime();
   }
 
   private afterViewportChange(): void {
@@ -684,8 +719,12 @@ export class ChartModel {
           prices[0] = base.o[a];
           let hj = 0;
           let lj = 0;
+          let aligned = true;
+          let official = true;
           for (let j = 0; j < k; j++) {
             const q = a + j;
+            if (base.t[q] !== t0 + j * base.tf) aligned = false;
+            if (base.src[q] !== SRC_HISTORY && base.src[q] !== SRC_BACKFILL) official = false;
             times[j + 1] = base.t[q] + base.tf;
             prices[j + 1] = base.c[q];
             mt[j] = base.t[q];
@@ -696,10 +735,12 @@ export class ChartModel {
           }
           const full = k === Math.round(s.tf / base.tf);
           const matches = near(mh[hj], s.h[i]) && near(ml[lj], s.l[i]);
-          const complete = full && matches;
+          const complete = full && aligned && official && matches;
           let order: IntrabarPath['order'] = 'unknown';
           let reason: string;
           if (!full) reason = `${k} of ${Math.round(s.tf / base.tf)} minutes loaded`;
+          else if (!aligned) reason = 'minutes do not line up with this bar';
+          else if (!official) reason = 'some minutes are not official yet';
           else if (!matches) reason = 'minute bars disagree with this bar';
           else if (hj === lj) reason = 'high and low in the same minute';
           else {
@@ -727,12 +768,13 @@ export class ChartModel {
       let reason: string;
       if (!covers) reason = 'chart opened inside this bar';
       else if (!matches) reason = 'bar extremes not in the received prices';
+      else if (tape.late) reason = 'a price arrived late';
       else if (hk === lk) reason = 'flat';
       else {
         order = hk < lk ? 'high-first' : 'low-first';
-        reason = 'in the order prices arrived';
+        reason = 'sampled prices, in arrival order';
       }
-      return { t0, t1, times: tape.t, prices: tape.p, source: 'ticks', complete, order, reason, highAt: tape.t[hk], lowAt: tape.t[lk], high: tape.p[hk], low: tape.p[lk], samples: m };
+      return { t0, t1, times: tape.t, prices: tape.p, source: 'ticks', complete: complete && !tape.late, order, reason, highAt: tape.t[hk], lowAt: tape.t[lk], high: tape.p[hk], low: tape.p[lk], samples: m };
     }
     return minutes;
   }
@@ -781,7 +823,7 @@ export class ChartModel {
       timeframe: this.tf,
       chartType: this.opts.chartType,
       view: b >= a && n ? { from: iso(s.t[a]), to: iso(s.t[b] + s.tf), bars: b - a + 1, following: this.ts.following } : null,
-      last: n ? { time: iso(s.t[n - 1]), open: s.o[n - 1], high: s.h[n - 1], low: s.l[n - 1], close: s.c[n - 1], changePct: n > 1 ? r4((s.c[n - 1] - s.c[n - 2]) / s.c[n - 2]) : 0, forming: s.src[n - 1] === 1 || s.src[n - 1] === 2 } : null,
+      last: n ? { time: iso(s.t[n - 1]), open: s.o[n - 1], high: s.h[n - 1], low: s.l[n - 1], close: s.c[n - 1], changePct: n > 1 && s.c[n - 2] ? r4((s.c[n - 1] - s.c[n - 2]) / s.c[n - 2]) : 0, forming: s.src[n - 1] === 1 || s.src[n - 1] === 2 } : null,
       visible: vs ? { changePct: r4(vs.changePct), high: vs.high, low: vs.low, maxDrawdownPct: r4(vs.maxDrawdownPct), maxRunUpPct: r4(vs.maxRunUpPct), efficiency: r4(vs.efficiency) } : null,
       selection: ms ? { from: iso(ms.from), to: iso(ms.to), bars: ms.bars, changePct: r4(ms.changePct), maxDrawdownPct: r4(ms.maxDrawdownPct), maxRunUpPct: r4(ms.maxRunUpPct), efficiency: r4(ms.efficiency), realizedVolPct: Number.isFinite(ms.realizedVolPct) ? r4(ms.realizedVolPct) : null } : null,
       hover,

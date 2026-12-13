@@ -258,6 +258,7 @@ const MIME: Record<string, string> = {
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
   '.json': 'application/json',
   '.svg': 'image/svg+xml',
   '.map': 'application/json',
@@ -369,7 +370,8 @@ wss.on('connection', (c: WsClient) => {
       c.send(JSON.stringify({ event: 'heartbeat', status: 'ok' }));
       return;
     }
-    const symbols = String(msg.params?.symbols ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    const raw = msg.params?.symbols;
+    const symbols = (typeof raw === 'string' ? raw : '').split(',').map((s) => s.trim()).filter(Boolean);
     const ok = symbols.filter((s) => SYMBOL_RE.test(s));
     const bad = symbols.filter((s) => !SYMBOL_RE.test(s));
     if (msg.action === 'subscribe') {

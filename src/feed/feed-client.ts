@@ -1,5 +1,6 @@
 import type { Tick } from '../core/types.ts';
 import { StampSequencer } from './sequencer.ts';
+import { normalizeTime } from '../core/timeframe.ts';
 
 /** The subset of WebSocket the client needs. Real sockets, test fakes and the chaos wrapper all fit. */
 export interface SocketLike {
@@ -160,12 +161,32 @@ export class FeedClient {
   setSymbols(symbols: string[]): void {
     const old = this.symbols;
     this.symbols = [...symbols];
+    // A rejection belonged to the previous subscription.
+    if (this.st.error?.startsWith('rejected')) this.setState({ error: undefined });
     const s = this.socket;
     if (!s || s.readyState !== OPEN) return;
     const removed = old.filter((x) => !symbols.includes(x));
     const added = symbols.filter((x) => !old.includes(x));
     if (removed.length) s.send(JSON.stringify({ action: 'unsubscribe', params: { symbols: removed.join(',') } }));
     if (added.length) s.send(JSON.stringify({ action: 'subscribe', params: { symbols: added.join(',') } }));
+  }
+
+  /** Drop the current socket (or the pending retry) and connect again now: after a phone wakes, or on "refresh". */
+  reconnectNow(): void {
+    if (this.st.state === 'idle' || this.st.state === 'stopped') return;
+    const s = this.socket;
+    if (s) {
+      s.onopen = s.onmessage = s.onclose = s.onerror = null;
+      this.socket = null;
+      try {
+        s.close(4002, 'refresh');
+      } catch {
+        /* ignore */
+      }
+    }
+    if (!this.downSince) this.downSince = this.o.timers.now();
+    this.st.attempt = Math.max(1, this.st.attempt);
+    this.connect();
   }
 
   /** Force-close the current socket as if the network dropped (demo + tests). */
@@ -226,7 +247,7 @@ export class FeedClient {
       const msg = this.o.parse(ev.data);
       if (!msg) return;
       if (msg.type === 'tick') {
-        const raw = msg.tick.time < 1e12 ? msg.tick.time * 1000 : msg.tick.time;
+        const raw = normalizeTime(msg.tick.time);
         if (!Number.isFinite(raw)) {
           this.o.onTick(msg.symbol, msg.tick); // let the engine count it as invalid
           return;

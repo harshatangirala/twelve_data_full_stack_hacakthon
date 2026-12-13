@@ -173,8 +173,10 @@ export class BarSeries {
     const lastT = clean.bars.length ? clean.bars[clean.bars.length - 1].time : -Infinity;
     const live: number[][] = [];
     for (let i = this.lowerBound(lastT); i < this.n; i++) {
-      if (this.src[i] === SRC_LIVE || this.src[i] === SRC_FORMING) {
-        live.push([this.t[i], this.o[i], this.h[i], this.l[i], this.c[i], this.v[i], this.ft[i], this.lt[i]]);
+      const src = this.src[i];
+      // Live rows survive, and so do rows healed after the gap that are newer than this (possibly stale) page.
+      if (src === SRC_LIVE || src === SRC_FORMING || (src === SRC_BACKFILL && this.t[i] > lastT)) {
+        live.push([this.t[i], this.o[i], this.h[i], this.l[i], this.c[i], this.v[i], this.ft[i], this.lt[i], src]);
       }
     }
     this.n = 0;
@@ -187,13 +189,14 @@ export class BarSeries {
     const forming = formingLast && this.n > 0 && !closed;
     if (forming) this.src[this.n - 1] = SRC_FORMING;
     let kept = 0;
-    for (const [t, o, h, l, c, v, ft, lt] of live) {
+    for (const [t, o, h, l, c, v, ft, lt, src] of live) {
       if (t === lastT) {
         if (!forming) continue; // closed history bar: authoritative
         const i = this.n - 1;
         if (h > this.h[i]) this.h[i] = h;
         if (l < this.l[i]) this.l[i] = l;
-        if (lt > t) {
+        // A tick stamped exactly at the bucket open is still newer than the history row.
+        if (lt > t || (src === SRC_LIVE && lt >= t)) {
           this.c[i] = c;
           this.lt[i] = lt;
         }
@@ -201,7 +204,7 @@ export class BarSeries {
         continue;
       }
       const i = this.n++;
-      this.write(i, t, o, h, l, c, v, ft, lt, SRC_LIVE);
+      this.write(i, t, o, h, l, c, v, ft, lt, src === SRC_BACKFILL ? SRC_BACKFILL : SRC_LIVE);
       kept++;
     }
     this.exhausted = false;
@@ -278,6 +281,11 @@ export function sanitizeBars(input: readonly Bar[]): SanitizeResult {
       low = lo;
     }
     const volume = b.volume !== undefined && Number.isFinite(b.volume) && b.volume > 0 ? b.volume : 0;
+    // Outside the range a Date can represent, a time cannot be printed or bucketed: drop the row.
+    if (Math.abs(normalizeTime(b.time)) > 8.64e15) {
+      dropped++;
+      continue;
+    }
     out.push({ time: normalizeTime(b.time), open: b.open, high, low, close: b.close, volume });
   }
   out.sort((a, b) => a.time - b.time);

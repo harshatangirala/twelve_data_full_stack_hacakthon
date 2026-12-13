@@ -3,37 +3,35 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#080b12" />
     <title>Tickframe · real-time charting engine</title>
     <meta name="description" content="A lean, framework-agnostic real-time charting engine built from scratch on Canvas 2D, streaming live Twelve Data." />
     <link rel="stylesheet" href="styles.css" />
   </head>
-  <body>
+  <body data-tab="chart">
     <header class="topbar">
       <div class="brand">
         <span class="logo" aria-hidden="true"></span>
         <span class="name">Tickframe</span>
         <span class="tag">charting engine · built from scratch</span>
       </div>
-      <div class="controls" role="toolbar" aria-label="Chart controls">
-        <label class="sym">
-          <span class="sr">Symbol</span>
-          <select id="symbol" aria-label="Symbol">
-            <option>BTC/USD</option>
-            <option>ETH/USD</option>
-            <option>SOL/USD</option>
-            <option>EUR/USD</option>
-            <option>AAPL</option>
-          </select>
-        </label>
-        <div class="seg" id="tfs" role="group" aria-label="Timeframe"></div>
-        <div class="seg" role="group" aria-label="Tools">
-          <button id="type" title="Chart type: candles → hollow candles → line">Candles</button>
-          <button id="ema20" class="on" title="EMA 20">EMA 20</button>
-          <button id="ema50" title="EMA 50">EMA 50</button>
-          <button id="measure" title="Measure mode (M) — or Shift+drag">Measure</button>
-        </div>
-        <button id="ai" class="ghost" title="Copy what the chart shows as JSON (chart.describe()) for an AI assistant or a test">Copy view for AI</button>
+      <select id="symbol" aria-label="Symbol">
+        <option>BTC/USD</option>
+        <option>ETH/USD</option>
+        <option>SOL/USD</option>
+        <option>EUR/USD</option>
+        <option>AAPL</option>
+      </select>
+      <button id="refresh" class="primary" title="Reload bars from the server and reset zoom, pan and price scale (R)">⟳ Refresh</button>
+      <div class="seg" id="tfs" role="group" aria-label="Timeframe"></div>
+      <div class="seg" id="tools" role="group" aria-label="Chart tools">
+        <button id="type" title="Chart type: candles → hollow candles → line">Candles</button>
+        <button id="ema20" class="on" aria-pressed="true" title="EMA 20">EMA 20</button>
+        <button id="ema50" aria-pressed="false" title="EMA 50">EMA 50</button>
+        <button id="measure" aria-pressed="false" title="Measure mode (M), or Shift+drag">Measure</button>
       </div>
+      <span class="spacer"></span>
+      <button id="ai" class="ghost" title="Copy what the chart shows as JSON (chart.describe()) for an AI assistant or a test">Copy view for AI</button>
       <button id="clock" class="ghost clock" title="Chart time zone: click to switch between local time and UTC">--:--:--</button>
       <button id="panelToggle" class="ghost" aria-controls="panel" aria-expanded="true">Panel</button>
     </header>
@@ -42,56 +40,87 @@
       <section id="chart" class="chart" aria-label="Price chart"></section>
 
       <aside id="panel" class="panel">
-        <div class="card help">
-          <h3>Try this</h3>
-          <ul>
-            <li><b>Measure</b> (or Shift+drag) across a move → return, proven drawdown/run-up, volatility, trend efficiency</li>
-            <li><b>5m</b> or higher, <b>hover a candle</b> → Bar X-ray: the path inside it, and which extreme came first when the minute bars prove it</li>
-            <li><b>Chaos lab</b> → break the feed; <b>Data integrity</b> and <b>Activity</b> show what the engine did</li>
-            <li><b>Amber dot</b> over a bar → the live candle differed from the official bar (hover for before → after)</li>
-          </ul>
-          <p class="note">Drag pan · wheel/pinch zoom · drag axes to scale · double-click axis reset · End live · Home fit · keys 1–7 timeframe · M measure · phones: long-press to inspect</p>
-          <p class="links"><a href="embed.html">Embed (one script tag)</a> · <a href="harness.html?n=60">Lifecycle harness</a> · <a href="https://github.com/harshatangirala/twelve_data_full_stack_hacakthon" target="_blank" rel="noopener">Source</a></p>
-        </div>
+        <nav class="tabs" role="tablist" aria-label="Panel sections">
+          <button role="tab" data-tab="guide">Guide</button>
+          <button role="tab" data-tab="live">Live data</button>
+          <button role="tab" data-tab="lab">Chaos lab</button>
+          <button role="tab" data-tab="agent">Agent view</button>
+        </nav>
 
-        <div class="card">
-          <h3>Live feed</h3>
-          <div class="kv"><span>Source</span><b id="fSource">Twelve Data via server proxy</b></div>
-          <div class="kv"><span>Stream</span><b id="fState">—</b></div>
-          <div class="kv"><span>Price updates / min</span><b id="fRate">0</b></div>
-          <div class="kv"><span>Last price</span><b id="fLast">—</b></div>
-          <p class="note">The API key lives in the server's .env. The browser only sees our own /ws and /api endpoints.</p>
-        </div>
-
-        <div class="card">
-          <h3>Chaos lab <small>break the feed on purpose</small></h3>
-          <div class="btns">
-            <button data-chaos="dup">Duplicate burst</button>
-            <button data-chaos="ooo">Out-of-order</button>
-            <button data-chaos="gap">Drop 2½ min</button>
-            <button data-chaos="kill">Kill socket</button>
+        <section class="view" role="tabpanel" data-view="guide" aria-label="Guide">
+          <div class="card">
+            <h3>Try it <small>each button sets it up</small></h3>
+            <button class="action" data-go="measure"><b>Measure a move</b><span>Drag across bars: return, proven drawdown and run-up, volatility, trend or chop.</span></button>
+            <button class="action" data-go="xray"><b>Look inside a candle</b><span>Opens 5m. Hover, or long-press on a phone: which extreme came first, when the minute bars prove it.</span></button>
+            <button class="action" data-go="lab"><b>Break the feed</b><span>Duplicates, late ticks, an outage, a dead socket. Watch the chart stay honest.</span></button>
+            <button class="action" data-go="agent"><b>See what an AI agent sees</b><span>The same view as plain JSON, with its caveats.</span></button>
           </div>
-          <label class="check"><input type="checkbox" id="autoHeal" checked /> Auto-heal gaps from REST backfill</label>
-          <div class="kv small"><span>Injected</span><b id="cStats">—</b></div>
-        </div>
+          <div class="card">
+            <h3>Controls</h3>
+            <p class="note"><b>Touch:</b> drag to pan, pinch to zoom, long-press to inspect, ⟳ Refresh to reset.<br /><b>Mouse:</b> drag, wheel to zoom, drag an axis to scale, double-click an axis to reset.<br /><b>Keys:</b> 1–7 timeframe, M measure, R refresh, End live, Home fit all.</p>
+            <p class="note">An <b>amber dot</b> over a bar means the live candle differed from the official one.</p>
+            <p class="links"><a href="embed.html">Embed (one script tag)</a> · <a href="harness.html?n=60">Lifecycle harness</a> · <a href="https://github.com/harshatangirala/twelve_data_full_stack_hacakthon" target="_blank" rel="noopener">Source</a></p>
+          </div>
+        </section>
 
-        <div class="card">
-          <h3>Data integrity <small>what the engine did with it</small></h3>
-          <div class="grid" id="integrity"></div>
-        </div>
+        <section class="view" role="tabpanel" data-view="live" aria-label="Live data">
+          <div class="card">
+            <h3>Live feed</h3>
+            <div class="kv"><span>Source</span><b id="fSource">Twelve Data via server proxy</b></div>
+            <div class="kv"><span>Stream</span><b id="fState">—</b></div>
+            <div class="kv"><span>Price updates / min</span><b id="fRate">0</b></div>
+            <div class="kv"><span>Last price</span><b id="fLast">—</b></div>
+            <p class="note">The API key lives in the server's .env. The browser only sees our own /ws and /api endpoints.</p>
+          </div>
+          <div class="card">
+            <h3>Data integrity <small>what the engine did with it</small></h3>
+            <div class="grid" id="integrity"></div>
+          </div>
+          <div class="card">
+            <h3>Performance <small>this browser, JS time</small></h3>
+            <div class="grid" id="perf"></div>
+          </div>
+        </section>
 
-        <div class="card">
-          <h3>Activity <small>repairs and incidents, newest first</small></h3>
-          <ol class="log" id="log"><li class="empty">Nothing yet: gaps, heals, settlements and reconnects appear here.</li></ol>
-        </div>
+        <section class="view" role="tabpanel" data-view="lab" aria-label="Chaos lab">
+          <div class="card">
+            <h3>Chaos lab <small>break the feed on purpose</small></h3>
+            <div class="btns">
+              <button data-chaos="dup">Duplicate burst</button>
+              <button data-chaos="ooo">Out-of-order</button>
+              <button data-chaos="gap">Drop 2½ min</button>
+              <button data-chaos="kill">Kill socket</button>
+            </div>
+            <label class="check"><input type="checkbox" id="autoHeal" checked /> Auto-heal gaps from REST backfill</label>
+            <div class="kv small"><span>Injected</span><b id="cStats">—</b></div>
+          </div>
+          <div class="card">
+            <h3>Activity <small>newest first</small></h3>
+            <ol class="log" id="log"><li class="empty">Nothing yet: gaps, heals, settlements and reconnects appear here.</li></ol>
+          </div>
+        </section>
 
-        <div class="card">
-          <h3>Performance <small>this browser, JS time</small></h3>
-          <div class="grid" id="perf"></div>
-        </div>
-
+        <section class="view" role="tabpanel" data-view="agent" aria-label="Agent view">
+          <div class="card">
+            <h3>What an agent sees <small>chart.describe()</small></h3>
+            <button class="action compact" id="ai2"><b>Copy this JSON</b></button>
+            <pre id="agentJson" data-testid="agent-json" tabindex="0"></pre>
+          </div>
+          <div class="card">
+            <h3>Drive it from a URL</h3>
+            <p class="note"><code>?symbol=BTC/USD&amp;tf=5m&amp;tab=lab</code><br />Every control is a real button with a stable id. See <a href="llms.txt">llms.txt</a>.</p>
+          </div>
+        </section>
       </aside>
     </main>
+
+    <nav class="bottomnav" role="tablist" aria-label="Sections">
+      <button role="tab" data-tab="chart"><i aria-hidden="true">📈</i>Chart</button>
+      <button role="tab" data-tab="guide"><i aria-hidden="true">🧭</i>Guide</button>
+      <button role="tab" data-tab="live"><i aria-hidden="true">📡</i>Live</button>
+      <button role="tab" data-tab="lab"><i aria-hidden="true">🧪</i>Lab</button>
+      <button role="tab" data-tab="agent"><i aria-hidden="true">🤖</i>Agent</button>
+    </nav>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <script type="module" src="app.js"></script>
   </body>
