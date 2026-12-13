@@ -7,8 +7,14 @@
   "main": "dist/tickframe.esm.js",
   "module": "dist/tickframe.esm.js",
   "exports": {
-    ".": "./dist/tickframe.esm.js",
-    "./core": "./dist/tickframe-core.esm.js"
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/tickframe.esm.js"
+    },
+    "./core": {
+      "types": "./dist/types/core/index.d.ts",
+      "default": "./dist/tickframe-core.esm.js"
+    }
   },
   "files": [
     "dist"
@@ -30,5 +36,6 @@
   },
   "dependencies": {
     "ws": "^8.23.2"
-  }
+  },
+  "types": "dist/types/index.d.ts"
 }

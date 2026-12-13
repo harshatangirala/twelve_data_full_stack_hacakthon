@@ -11,7 +11,7 @@ A real-time financial charting engine written from scratch in TypeScript: no cha
 | | |
 |---|---|
 | Library size | **21.7 KB** gzip (full), **15.1 KB** gzip (portable core only) |
-| Runtime dependencies | **0** (the server uses `ws`) |
+| Runtime dependencies | **0** (the server uses `ws`); type declarations included (`dist/types`), checked from a consumer project under `bundler` and `node16` resolution |
 | Tests | **36** (`npm test`), including a 300-shuffle order-independence property test |
 | Lifecycle | 60 mount → feed → drag → zoom → resize → switch timeframe → `destroy()` cycles: **0** listeners, timers, animation frames, observers or canvases left |
 | Frame cost | 0.6 ms per tick + frame with 50k bars loaded; 1.9 ms zoomed fully out over 150k bars (`node bench/frame.bench.ts`) |

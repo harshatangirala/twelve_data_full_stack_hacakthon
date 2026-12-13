@@ -3,6 +3,7 @@ import * as esbuild from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { execFileSync } from 'node:child_process';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
 const r = (...p) => path.join(root, ...p);
@@ -27,6 +28,20 @@ function copyStatic() {
   for (const f of ['tickframe.iife.js', 'tickframe.esm.js']) if (fs.existsSync(r('dist', f))) fs.copyFileSync(r('dist', f), r('site/lib', f));
 }
 
+// Type declarations for TypeScript consumers of dist/: tsc emits them, then '.ts' specifiers become the usual '.js'.
+function emitTypes() {
+  fs.rmSync(r('dist/types'), { recursive: true, force: true });
+  execFileSync(process.execPath, [r('node_modules/typescript/bin/tsc'), '-p', r('tsconfig.types.json')], { stdio: 'inherit' });
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const f = path.join(dir, e.name);
+      if (e.isDirectory()) walk(f);
+      else if (f.endsWith('.d.ts')) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/(from\s+'\.{1,2}\/[^']+)\.ts'/g, "$1.js'"));
+    }
+  };
+  walk(r('dist/types'));
+}
+
 function report() {
   for (const f of ['tickframe.esm.js', 'tickframe.iife.js', 'tickframe-core.esm.js']) {
     const buf = fs.readFileSync(r('dist', f));
@@ -43,5 +58,6 @@ if (watch) {
 } else {
   await Promise.all(builds.map((b) => esbuild.build(b)));
   copyStatic();
+  emitTypes();
   report();
 }
