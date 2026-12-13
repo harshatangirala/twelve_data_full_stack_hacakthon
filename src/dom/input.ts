@@ -13,8 +13,8 @@ export interface InputTarget {
   clearCrosshair(): void;
   clearSelection(): void;
   select(x: number, y: number): void;
-  measureStart(x: number): void;
-  measureMove(x: number): void;
+  measureStart(x: number, y: number): void;
+  measureMove(x: number, y: number): void;
   measureEnd(): void;
   measureClear(): void;
   measureMode(): boolean;
@@ -114,7 +114,7 @@ export function attachInput(el: HTMLElement, t: InputTarget, d: Disposer, win: W
     else if (inRect(rg.timeAxis, p.x, p.y)) mode = 'time';
     else if ((e.pointerType === 'mouse' && e.shiftKey) || t.measureMode()) {
       mode = 'measure';
-      t.measureStart(p.x);
+      t.measureStart(p.x, p.y);
       t.crosshair(p.x, p.y);
     } else if (e.pointerType === 'mouse') {
       if (e.button !== 0) return;
@@ -174,7 +174,7 @@ export function attachInput(el: HTMLElement, t: InputTarget, d: Disposer, win: W
         t.crosshair(p.x, p.y);
         break;
       case 'measure':
-        t.measureMove(p.x);
+        t.measureMove(p.x, p.y);
         t.crosshair(p.x, p.y);
         break;
       case 'price':

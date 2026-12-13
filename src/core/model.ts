@@ -128,6 +128,9 @@ export interface MeasureState {
   a: number;
   b: number;
   dragging: boolean;
+  /** Prices the two ends are snapped to (open, high, low or close of their bar). Absent: whole bars, open to close. */
+  pa?: number;
+  pb?: number;
 }
 
 export interface IntrabarPath {
@@ -331,7 +334,7 @@ export class ChartModel {
           this.ts.rightIndex = at(anchor.t) + anchor.off;
           clampView(this.ts, this.plotW, s.length);
         }
-        if (this.measure) this.measure = { a: at(anchor.a), b: at(anchor.b), dragging: this.measure.dragging };
+        if (this.measure) this.measure = { ...this.measure, a: at(anchor.a), b: at(anchor.b) };
         this.updateCrosshairIndex();
       }
     }
@@ -653,17 +656,34 @@ export class ChartModel {
     this.clearMeasure();
   }
 
-  beginMeasure(x: number): void {
-    if (!this.series.length) return;
-    this.pinned = null;
-    const i = this.indexAtX(x);
-    this.measure = { a: i, b: i, dragging: true };
+  /** The open, high, low or close of bar `i` closest to `price` (line charts have only the close). */
+  private snap(i: number, price: number): number {
+    const b = this.series.bar(i);
+    const all = this.opts.chartType === 'line' ? [b.close] : [b.open, b.high, b.low, b.close];
+    return all.reduce((best, p) => (Math.abs(p - price) < Math.abs(best - price) ? p : best));
+  }
+
+  /** Pick up one end of an existing measurement to move it; the other end stays where it is. */
+  grabMeasure(end: 'a' | 'b'): void {
+    const m = this.measure;
+    if (!m) return;
+    this.measure = end === 'b' ? { ...m, dragging: true } : { a: m.b, b: m.a, pa: m.pb, pb: m.pa, dragging: true };
     this.invalidate(DIRTY_OVERLAY);
   }
 
-  updateMeasure(x: number): void {
+  beginMeasure(x: number, price?: number): void {
+    if (!this.series.length) return;
+    this.pinned = null;
+    const i = this.indexAtX(x);
+    const p = price === undefined ? undefined : this.snap(i, price);
+    this.measure = { a: i, b: i, pa: p, pb: p, dragging: true };
+    this.invalidate(DIRTY_OVERLAY);
+  }
+
+  updateMeasure(x: number, price?: number): void {
     if (!this.measure) return;
     this.measure.b = this.indexAtX(x);
+    if (price !== undefined && this.measure.pa !== undefined) this.measure.pb = this.snap(this.measure.b, price);
     this.invalidate(DIRTY_OVERLAY);
   }
 
@@ -671,7 +691,7 @@ export class ChartModel {
     const m = this.measure;
     if (!m) return;
     m.dragging = false;
-    if (m.a === m.b) this.measure = null;
+    if (m.a === m.b && m.pa === m.pb) this.measure = null; // a plain click, not a measurement
     this.events.emit('measure', this.measureStats());
     this.invalidate(DIRTY_OVERLAY);
   }
@@ -684,7 +704,13 @@ export class ChartModel {
   }
 
   measureStats(): RangeStats | null {
-    return this.measure ? rangeStats(this.series, this.measure.a, this.measure.b) : null;
+    const m = this.measure;
+    if (!m) return null;
+    const st = rangeStats(this.series, m.a, m.b);
+    if (!st || m.pa === undefined || m.pb === undefined) return st;
+    // Snapped ends: the change is between the two chosen prices. The other figures still describe the whole bars.
+    const [open, close] = m.a <= m.b ? [m.pa, m.pb] : [m.pb, m.pa];
+    return { ...st, open, close, change: close - open, changePct: open ? (close - open) / open : 0 };
   }
 
   private resetInteraction(): void {

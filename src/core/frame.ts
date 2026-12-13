@@ -681,14 +681,27 @@ function buildMeasure(out: Cmd[], hits: HitRegion[], m: ChartModel, v: View, mea
   const ay = yOf(v, st.open);
   const by = yOf(v, st.close);
   out.push({ k: 'poly', data: [ax, ay, bx, by], color: col, width: 1.5 });
-  out.push({ k: 'circle', x: ax, y: ay, r: 3, color: col });
-  out.push({ k: 'circle', x: bx, y: by, r: 3, color: col });
+  // Each end is named with the price it is snapped to, so the measurement can be read and checked.
+  const end = (x: number, y: number, i: number, p: number, side: -1 | 1): void => {
+    out.push({ k: 'circle', x, y, r: 4.5, color: col });
+    const b = m.series.bar(i);
+    const name = p === b.high ? 'H' : p === b.low ? 'L' : p === b.close ? 'C' : p === b.open ? 'O' : '';
+    const text = `${name} ${formatPrice(p, v.precision)}`.trim();
+    const half = measure(text, 10, 700, true) / 2 + 4;
+    const tx = Math.max(plot.x + half, Math.min(plot.x + plot.w - half, x + side * (half + 4)));
+    out.push({ k: 'text', x: tx, y: Math.max(plot.y + 10, Math.min(plot.y + plot.h - 10, y + (name === 'L' ? 14 : -14))), text, color: th.labelText, size: 10, weight: 700, mono: true, align: 'center', baseline: 'middle', bg: th.labelBg, padX: 4, padY: 3, radius: 3 });
+  };
+  end(ax, ay, st.fromIndex, st.open, -1);
+  end(bx, by, st.toIndex, st.close, 1);
 
   const w = 260;
   const lines = Number.isFinite(st.realizedVolPct) ? 6 : 5;
   const h = 34 + lines * 16;
   const cx = Math.max(plot.x + 8, Math.min(plot.x + plot.w - w - 8, (x0 + x1) / 2 - w / 2));
   const r = { x: cx, y: plot.y + 62, w, h };
+  // Never hide an end under the card: it has to stay visible to be adjusted.
+  const under = (x: number, y: number): boolean => x > r.x - 8 && x < r.x + r.w + 8 && y > r.y - 20 && y < r.y + r.h + 20;
+  if (under(ax, ay) || under(bx, by)) r.y = Math.max(r.y, plot.y + plot.h - h - 8);
   card(out, m, r);
   const prec = v.precision;
   const tz = m.opts.timeZone;

@@ -377,7 +377,7 @@ function setTool(next: Tool): void {
   const touch = window.matchMedia('(pointer: coarse)').matches;
   $('toolChip').hidden = next === 'none';
   $('tryHint').hidden = tried || next !== 'none';
-  $('toolText').textContent = next === 'measure' ? 'Measure: drag across the candles' : next === 'xray' ? `Look inside: ${touch ? 'tap' : 'click'} a candle` : '';
+  $('toolText').textContent = next === 'measure' ? 'Measure: drag point to point (snaps to O H L C)' : next === 'xray' ? `Look inside: ${touch ? 'tap' : 'click'} a candle` : '';
 }
 function setMenu(open: boolean): void {
   $('menu').hidden = !open;
@@ -510,7 +510,7 @@ window.setInterval(() => {
   $('perf').innerHTML =
     stat('Frame build + draw', `${p.avgFrameMs.toFixed(2)} ms`) + stat('Price → painted', `${p.tickToPaintMs.toFixed(1)} ms`) +
     stat('Bars drawn / loaded', `${p.visibleBars} / ${p.totalBars}`) + stat('Redraws / s', fps.toFixed(1)) +
-    stat('JS heap', mem ? `${(mem.usedJSHeapSize / 1048576).toFixed(1)} MB` : 'n/a') + stat('Library', '≈26 KB gzip');
+    stat('JS heap', mem ? `${(mem.usedJSHeapSize / 1048576).toFixed(1)} MB` : 'n/a') + stat('Library', '≈27 KB gzip');
   if (++beat % 4 === 0 && document.body.dataset.tab === 'agent') renderAgent();
   const c = chaos.controls.stats;
   $('cStats').textContent = `dup ${c.duplicated} · late ${c.delayed} · dropped ${c.dropped} · kills ${c.kills}`;

@@ -31,9 +31,9 @@ A real-time financial charting engine written from scratch in TypeScript: no cha
 
 | | |
 |---|---|
-| Library size | **26.4 KB** gzip, minified (full browser library), **19.2 KB** gzip (portable core only) |
+| Library size | **27.0 KB** gzip, minified (full browser library), **19.7 KB** gzip (portable core only) |
 | Runtime dependencies | **0** in the library (the demo server uses `ws`). Type declarations included (`dist/types`), checked from a consumer project under `bundler` and `node16` resolution |
-| Tests | **74** (`npm test`), including a 300-shuffle order-independence property test and regression tests for issues found by two independent reviews (`test/review*.test.ts`) |
+| Tests | **77** (`npm test`), including a 300-shuffle order-independence property test and regression tests for issues found by two independent reviews (`test/review*.test.ts`) |
 | Lifecycle | `harness.html?n=60`: 60 mount → feed → drag → zoom → resize → switch timeframe → `destroy()` cycles, every other one destroyed in the middle of a touch long-press. **0** tracked listeners, intervals, timeouts, animation frames or observers left, and the host element is empty right after `destroy()`. Heap is shown but not asserted (garbage collection is the browser's call). |
 | Frame cost | Headless CPU time to ingest one tick and build both layers' draw commands (canvas painting is not included): **0.6 ms** with 50k bars loaded (165 drawn), **1.9 ms** with 150k loaded and fully zoomed out (about 3,000 in view, aggregated per pixel column). `node bench/frame.bench.ts`, Node 24. |
 
@@ -56,7 +56,7 @@ We checked TradingView's documentation for each claim (sources in [docs/RESEARCH
 | Workflow | What Tickframe does | What it takes in TradingView |
 |---|---|---|
 | **"Can I trust this candle?"** Feed integrity with provenance | A live status badge (LIVE, quiet Ns, reconnecting in Ns, rejected), gap seams with their exact times, a mark on every bar restored from REST, an amber dot on every live candle the official bar corrected (hover: `SETTLED H 87,001→87,010`), counters for duplicates, out-of-order, heals and corrections, and an Activity log. | We found no documented way to see which bars were missing, restored or corrected. |
-| **"What did this move cost to hold?"** Instant Measure | Drag once across bars: % change, the drawdown and run-up the bars *prove* (a lower bound, see rules), realized volatility, trend efficiency (Kaufman ER), up/down bars. | The Date & Price Range tools report change, %, bars, time and volume, and volatility exists as a separate indicator. We found no single selection that also gives drawdown and trend efficiency. |
+| **"What did this move cost to hold?"** Instant Measure | Drag from point to point (ends snap to open, high, low or close and can be moved): % change, the drawdown and run-up the bars *prove* (a lower bound, see rules), realized volatility, trend efficiency (Kaufman ER), up/down bars. | The Date & Price Range tools report change, %, bars, time and volume, and volatility exists as a separate indicator. We found no single selection that also gives drawdown and trend efficiency. |
 
 A third, smaller one: **Bar X-ray**. In the demo, choose Look inside a candle, then click or tap a candle on 5m or higher to see the path inside it from the provider's one-minute bars, and which extreme came first, stated only when the minute bars prove it (every minute present and official, the high and the low in different minutes). Otherwise the card says "order unknown" and why. An evidence strip under the graph shows every expected minute as official, provisional or missing, and marks H and L only when the order is proven; `describe()` returns the same cells. On 1m it shows the prices received live, labelled as a sample. TradingView exposes lower-timeframe data to Pine scripts (`request.security_lower_tf`) and to its strategy tester (Bar Magnifier); pointing at a candle does not show it. The card opens only on a click or tap (`xray: 'click'`), so it never follows the pointer around; `xray: true`, the library default, shows it on hover.
 
@@ -71,7 +71,7 @@ npm install
 cp .env.example .env        # put TWELVEDATA_API_KEY=... in it; the key never reaches the browser
 npm run build               # dist/ (library) and site/ (demo)
 node server/server.ts       # http://localhost:8787
-npm test                    # 74 tests
+npm test                    # 77 tests
 npm run typecheck           # also proves src/core compiles with NO DOM types
 ```
 

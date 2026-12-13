@@ -1,7 +1,8 @@
 import type { Bar, Tick, Time, TimeframeId } from '../core/types.ts';
 import type { HitRegion, Measure } from '../core/display-list.ts';
 import { ChartModel, DIRTY_ALL, DIRTY_MAIN, DIRTY_OVERLAY, type ChartDescription, type ChartEvents, type ChartOptions, type FeedStatus } from '../core/model.ts';
-import { computeView, buildMain, buildOverlay, type View } from '../core/frame.ts';
+import { computeView, buildMain, buildOverlay, xOf, yOf, type View } from '../core/frame.ts';
+import { yToPrice } from '../core/price-scale.ts';
 import type { IntegrityStats, TickStatus } from '../core/instrument.ts';
 import type { RangeStats } from '../core/range-stats.ts';
 import { rangeStats } from '../core/range-stats.ts';
@@ -253,12 +254,26 @@ export function createChart(container: HTMLElement, options: CreateChartOptions 
         model.clearSelection();
         schedule();
       },
-      measureStart: (x) => {
-        model.beginMeasure(x);
+      measureStart: (x, y) => {
+        // Press on an end of the current measurement to move it; anywhere else starts a new one.
+        const st = model.measureStats();
+        const m = model.measure;
+        if (st && m && view) {
+          const near = (i: number, p: number): number => Math.hypot(xOf(view!, i) - x, yOf(view!, p) - y);
+          const first = near(st.fromIndex, st.open);
+          const second = near(st.toIndex, st.close);
+          if (Math.min(first, second) <= 18) {
+            const aIsFirst = m.a <= m.b;
+            model.grabMeasure((first <= second) === aIsFirst ? 'a' : 'b');
+            schedule();
+            return;
+          }
+        }
+        model.beginMeasure(x, view ? yToPrice(y, view.range, view.plot.y, view.plot.h) : undefined);
         schedule();
       },
-      measureMove: (x) => {
-        model.updateMeasure(x);
+      measureMove: (x, y) => {
+        model.updateMeasure(x, view ? yToPrice(y, view.range, view.plot.y, view.plot.h) : undefined);
         schedule();
       },
       measureEnd: () => {
