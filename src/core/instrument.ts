@@ -178,6 +178,8 @@ export class Instrument {
       st.invalid++;
       return { status: 'invalid', changes: [] };
     }
+    // Any valid frame, even a repeat, proves the stream is alive: the status badge ages from here.
+    st.lastTickAt = now;
     const key = tick.id ?? `${time}|${price}|${tick.dayVolume ?? ''}|${tick.volume ?? ''}`;
     if (this.seen.has(key)) {
       st.duplicates++;

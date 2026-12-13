@@ -21,7 +21,7 @@ Click **Measure** and drag across a move.
 
 ## 2:25 Wow 3: Break the feed on purpose (90 s)
 Chaos lab, in this order:
-1. **Duplicate burst.** "Duplicates dropped" climbs and the candles do not change. *"Twelve Data re-sends about half its frames anyway; we measured 89 of 168."*
+1. **Duplicate burst.** "Duplicates dropped" climbs and the candles do not change. *"About half of Twelve Data's frames repeat an earlier one exactly anyway; we measured 89 of 168."*
 2. **Kill socket.** The badge turns amber, "reconnecting · attempt 1", then LIVE again. A toast says the outage was backfilled from REST; the Reconnects counter is 1.
 3. **Out-of-order.** Five frames are held until the minute closes, then delivered reversed. "Out-of-order" and "Late merged" go up. *"Every bar keeps its first and last tick time, so arrival order cannot change the OHLC. We shuffle ticks 300 times in a test to prove it."*
 4. **Drop 2½ min** (start it at 0:00 with **Auto-heal unticked**, so it has finished by now). When prices resume, a seam appears with "N missing"; hover it for the explanation. *"We never draw a flat bar for data we didn't receive."* Then tick **Auto-heal**: the gap is fetched from REST and the restored bars get a small provenance mark.

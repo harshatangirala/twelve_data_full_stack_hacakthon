@@ -23,7 +23,7 @@ Written for engineers judging whether the feature set was chosen deliberately. S
 
 ## Feed observations (Twelve Data, measured during the build)
 
-- **Duplicates:** 89 of the first 168 WebSocket frames were exact re-sends (same stamp, same price).
+- **Duplicates:** 89 of the first 168 WebSocket frames repeated an earlier frame exactly (same stamp, same price). Whether they are re-sends or an unchanged price reported again cannot be told apart, and neither changes a bar.
 - **Coarse stamps:** every BTC/USD frame within a minute carried the same `timestamp` (the minute start), at roughly one frame per second. Ordering by stamp alone cannot order events inside a bar, and "out-of-order" is only detectable across minute boundaries. This led to `StampSequencer` (see DECISIONS D9).
 - **REST lag:** about a minute after it closes, the 1-minute bar is still absent from `time_series`. A first live tick right after loading history therefore usually reveals a one-bar gap. Healing must retry, and recent pages must not be cached for long (DECISIONS D11).
 - **No volume** for crypto on either REST or WS in this plan, so the volume pane hides itself when every bar has zero volume.

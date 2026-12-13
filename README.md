@@ -16,7 +16,7 @@ A real-time financial charting engine written from scratch in TypeScript: no cha
 
 ## Why this exists
 
-Most charting libraries assume a clean feed. Real feeds are not clean. In this session the Twelve Data stream sent **89 exact re-sends out of 168 frames**, and every crypto frame inside a minute carried **the same timestamp**. The REST API also publishes a closed bar about a minute late. A chart that trusts the feed either draws wrong candles or silently papers over holes.
+Most charting libraries assume a clean feed. Real feeds are not clean. In this session **89 of the first 168** Twelve Data stream frames repeated an earlier frame exactly (same stamp, same price), and every crypto frame inside a minute carried **the same timestamp**. The REST API also publishes a closed bar about a minute late. A chart that trusts the feed either draws wrong candles or silently papers over holes.
 
 Tickframe treats feed integrity as a feature:
 
@@ -128,7 +128,7 @@ The boundary between core and renderer is a **display list**: plain objects such
 | Rule | Situation | Behaviour |
 |---|---|---|
 | R1 | Tick is malformed (non-finite time or price, price ≤ 0) | Rejected, counted `invalid`. |
-| R2 | Exact re-send (same provider id, or same stamp + price + volume) within the last 4,096 events | Dropped, counted `duplicate`. |
+| R2 | Exact repeat (same provider id, or same stamp + price + volume) within the last 4,096 events | Dropped, counted `duplicate`: it carries no new information. Still proves the stream is alive. |
 | R3 | Tick is newer than the last bar | Appends a bar. If buckets were skipped, a `gap` event fires with the exact missing interval. |
 | R4 | Tick belongs to an existing live bar | Merged **order-independently**: each bar keeps its first and last tick time, so a late tick can lower the open time or extend high/low, but can only set the close if it is genuinely the latest. Any arrival order gives the same OHLC (property-tested). |
 | R5 | Tick falls in a missing interval | Inserted in place, never appended; the view shifts so the screen does not jump. |

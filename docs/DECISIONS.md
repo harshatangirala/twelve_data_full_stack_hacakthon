@@ -31,7 +31,7 @@ Rejected forward-filling flat bars (a common default): it draws prices that neve
 Before this, a candle built from ~1 frame per second stayed whatever those frames said. Now the REST bar wins once published. We count `settled` and `corrected`, so a judge can watch the chart admit, for example, "2 live bars corrected". Settled bars ignore later ticks (R7).
 
 **D9. Tried: trusting Twelve Data's stamp as the event time. Rejected after measuring: every frame inside a minute carries the same stamp.**
-Consequences seen live: Bar X-ray drew a vertical line (all ticks at one instant), and out-of-order injection showed `0` because nothing could be "older" inside the minute. Fix: `StampSequencer` in the feed layer (provider-specific, so not in the core). Equal stamps are ordered by arrival and never leave their stamped minute; a frame with an older stamp keeps the raw stamp, so it can widen high/low but cannot claim the open or close. The raw identity travels as `id`, so exact re-sends still dedupe.
+Consequences: out-of-order injection showed `0` live, because nothing can be "older" inside the minute, and Bar X-ray on the live bar would collapse to one instant. Fix: `StampSequencer` in the feed layer (provider-specific, so not in the core). Equal stamps are ordered by arrival and never leave their stamped minute; a frame with an older stamp keeps the raw stamp, so it can widen high/low but cannot claim the open or close. The raw identity travels as `id`, so exact repeats still dedupe.
 
 **D10. Tried: dedupe on timestamp. Rejected:** the feed sends several *different* prices with the same stamp. The dedupe key is the provider id when present, else stamp + price + volume fields, inside a 4,096-event window (ring buffer + Set, O(1)).
 
